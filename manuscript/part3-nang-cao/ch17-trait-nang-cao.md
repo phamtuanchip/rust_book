@@ -8,43 +8,72 @@ code: code/chapter-17
 # Chương 17. Trait nâng cao và trait object
 
 ## Mục tiêu
-- So sánh static dispatch và dynamic dispatch; hiểu vtable và fat pointer.
-- Dùng trait upcasting (**Rust 1.86**) và `Any` để downcast.
-- Dùng associated type/const, GAT, blanket impl, extension trait, newtype, `async fn` trong trait.
 
-## Câu chuyện
-Ngày 23/9/1999, tàu Mars Climate Orbiter của NASA bị mất khi vào quỹ đạo sao Hỏa. Báo cáo điều tra chỉ ra một phần mềm mặt đất xuất dữ liệu xung lực theo đơn vị Anh (pound-force giây) trong khi phần mềm nhận mong đợi đơn vị SI (newton giây). Hai con số cùng kiểu `double`. Trong Rust, mẫu **newtype** — bọc số trong kiểu riêng `Met(f64)`, `Feet(f64)` — biến nhầm đơn vị thành lỗi biên dịch, với chi phí lúc chạy bằng 0.
+Chương 9 giới thiệu trait như một hợp đồng về hành vi. Chương này đi sâu hơn: cách trait được dùng để xây những API vừa linh hoạt, vừa an toàn, vừa không tốn chi phí lúc chạy. Đây là bộ công cụ mà tác giả các thư viện Rust lớn dùng hằng ngày. Đọc xong, bạn sẽ:
+
+- so sánh static dispatch và dynamic dispatch; hiểu vtable và fat pointer nằm trong bộ nhớ thế nào;
+- dùng trait upcasting — ổn định ở **Rust 1.86** — và `Any` để kiểm tra kiểu lúc chạy khi thật sự cần;
+- dùng associated type, associated const, GAT, blanket impl, extension trait và mẫu newtype;
+- viết `async fn` trong trait và hiểu rằng `Future` thực chất chỉ là một trait.
+
+## Câu chuyện: 125 triệu đô la và một đơn vị đo
+
+Ngày 23/9/1999, tàu thăm dò Mars Climate Orbiter của NASA, trị giá khoảng 125 triệu đô la, biến mất khi tiến vào quỹ đạo sao Hỏa. Báo cáo điều tra chỉ ra nguyên nhân: một phần mềm mặt đất do nhà thầu viết xuất dữ liệu xung lực của động cơ theo đơn vị Anh (pound-lực giây), trong khi phần mềm điều hướng của NASA đọc nó như thể là đơn vị SI (newton giây). Hệ số chênh lệch khoảng 4,45. Tàu đi vào khí quyển sao Hỏa thấp hơn dự kiến rất nhiều và bị phá hủy. Cả hai con số, trong cả hai phần mềm, đều có cùng một kiểu: `double`.
+
+Công ty của Minh không phóng tàu vũ trụ, nhưng có một phiên bản đời thường của lỗi này. Khi bắt đầu hỗ trợ thanh toán quốc tế, một hàm tính phí nhận vào `amount: i64` — và có người truyền số tiền bằng xu đô la Mỹ vào chỗ cần số tiền bằng đồng Việt Nam. Phí giao dịch thấp hơn đúng khoảng hai vạn năm nghìn lần. Lỗi được phát hiện sau ba ngày, khi bộ phận kế toán thắc mắc vì sao doanh thu phí giảm mạnh.
+
+Trong Rust, cả hai lỗi này có thể được biến thành lỗi biên dịch, với chi phí lúc chạy bằng không, nhờ một kỹ thuật đơn giản: **newtype**. Bọc mỗi đơn vị trong một kiểu riêng — `struct Vnd(i64)`, `struct XuUsd(i64)`, `struct Met(f64)`, `struct Feet(f64)` — và trình biên dịch sẽ không cho phép bạn truyền cái này vào chỗ cần cái kia.
+
+Chương này cũng kể nửa còn lại của câu chuyện dịch vụ trạng thái: hệ thống *quy tắc chống gian lận* được nạp lúc chạy từ cấu hình, mỗi quy tắc một kiểu khác nhau. Đó là nơi `dyn Trait` tỏa sáng.
 
 ## Kiến thức
 
-### 1. Static vs dynamic dispatch
+### 1. Static dispatch và dynamic dispatch
 
 {{bin:chapter-17/trait_objects}}
 
 {{out:chapter-17/trait_objects}}
 
-- `fn ve_tinh<T: ThanhPhan>(t: &T)`: một bản hàm cho mỗi `T`, gọi trực tiếp, có thể inline.
-- `Vec<Box<dyn ThanhPhan>>`: danh sách **không đồng nhất**; mỗi lời gọi `t.ve()` tra địa chỉ hàm trong vtable.
-- `&dyn ThanhPhan` là **fat pointer** 16 byte: con trỏ dữ liệu + con trỏ vtable. Vtable chứa: kích thước, căn chỉnh, hàm drop, và địa chỉ từng phương thức.
-- **Trait upcasting** (**1.86**): `&dyn ThanhPhan` chuyển thành `&dyn Any` vì `Any` là supertrait. Trước 1.86 phải tự thêm phương thức `fn as_any(&self) -> &dyn Any` cho mọi kiểu.
-- `downcast_ref::<ONhap>()` kiểm tra `TypeId` lúc chạy và trả `Option<&ONhap>`.
+Ví dụ mô phỏng một giao diện người dùng gồm nhiều thành phần — nút bấm, ô nhập liệu — mỗi thành phần biết cách tự vẽ.
 
-**Dyn compatibility** (trước gọi là *object safety*): trait dùng được với `dyn` khi phương thức không trả `Self`, không có tham số kiểu generic... Phương thức nào vi phạm có thể thêm `where Self: Sized` để loại khỏi vtable.
+**Static dispatch.** Hàm `ve_tinh<T: ThanhPhan>(t: &T)` là generic. Như chương 9 đã giải thích, trình biên dịch sinh ra một bản riêng của hàm cho mỗi kiểu `T` được dùng. Lời gọi `t.ve()` bên trong là gọi trực tiếp tới hàm cụ thể, và có thể được inline.
 
-### 2. Các mẫu nâng cao
+**Dynamic dispatch.** `Vec<Box<dyn ThanhPhan>>` là một danh sách **không đồng nhất**: chứa cả `Nut` lẫn `ONhap`, hai kiểu khác nhau. Khi duyệt qua danh sách và gọi `t.ve()`, trình biên dịch không biết lúc biên dịch phần tử nào là kiểu gì. Nó phải tra cứu lúc chạy.
+
+**Fat pointer và vtable.** Dòng `size_of &Nut = 8, &dyn ThanhPhan = 16` trong output tiết lộ cách tra cứu đó hoạt động. Một tham chiếu thường `&Nut` chỉ là một con trỏ, 8 byte. Một `&dyn ThanhPhan` là một **fat pointer** 16 byte gồm hai phần: con trỏ tới dữ liệu, và con trỏ tới một **vtable**. Vtable là một bảng tĩnh mà trình biên dịch tạo ra cho mỗi cặp (kiểu cụ thể, trait), chứa kích thước và căn chỉnh của kiểu, hàm drop của nó, và địa chỉ của từng phương thức trong trait. Gọi `t.ve()` nghĩa là: lấy địa chỉ hàm `ve` từ vtable, rồi gọi nó.
+
+Điểm khác biệt với C++ là vị trí của con trỏ vtable. Trong C++, mỗi *đối tượng* có lớp ảo đều chứa một con trỏ vtable ẩn bên trong, kể cả khi bạn không bao giờ dùng nó một cách đa hình. Trong Rust, con trỏ vtable nằm trong *tham chiếu*, không nằm trong đối tượng. Một `Nut` chỉ tốn đúng kích thước dữ liệu của nó; chỉ khi bạn tạo `&dyn ThanhPhan`, chi phí vtable mới xuất hiện.
+
+**Trait upcasting — mới ở 1.86.** Trait `ThanhPhan` khai báo `Any` là *supertrait* của nó (`trait ThanhPhan: Any`). Từ **Rust 1.86**, bạn có thể chuyển trực tiếp một `&dyn ThanhPhan` thành `&dyn Any`, rồi dùng `downcast_ref::<ONhap>()` để kiểm tra lúc chạy xem nó có thật là `ONhap` không. `downcast_ref` so sánh `TypeId` — một định danh duy nhất cho mỗi kiểu — và trả về `Some(&ONhap)` nếu khớp. Trước 1.86, để làm được điều này, bạn phải tự thêm một phương thức `fn as_any(&self) -> &dyn Any` vào trait và cài đặt nó cho mọi kiểu — một đoạn code lặp đi lặp lại mà ai cũng ghét.
+
+Nên dùng downcast một cách tiết kiệm. Nếu bạn thấy mình downcast thường xuyên, có lẽ một `enum` sẽ phù hợp hơn `dyn Trait`.
+
+**Dyn compatibility.** Không phải trait nào cũng dùng được với `dyn`. Một trait *dyn-compatible* (trước đây gọi là *object safe*) khi các phương thức của nó có thể được đặt vào vtable — nghĩa là không có phương thức trả về `Self` (vì kích thước của `Self` không biết lúc chạy) và không có phương thức có tham số kiểu generic (vì sẽ cần vô số mục trong vtable). Nếu một phương thức vi phạm, bạn có thể thêm `where Self: Sized` vào phương thức đó để loại nó khỏi vtable — phương thức vẫn dùng được với kiểu cụ thể, chỉ không gọi được qua `dyn`.
+
+### 2. Bộ công cụ thiết kế API
 
 {{bin:chapter-17/trait_nang_cao}}
 
 {{out:chapter-17/trait_nang_cao}}
 
-- **Associated type** `type Goc;` — mỗi kiểu cài trait chọn *một* kiểu gốc. Khác generic `trait DonVi<Goc>` (cho phép cài nhiều lần với nhiều `Goc`). `Iterator::Item` là associated type nổi tiếng nhất.
-- **Associated const** `const KY_HIEU: &str;` — hằng gắn với kiểu, dùng `Feet::KY_HIEU`.
-- **Newtype** `struct Met(f64)`: kiểu mới, cùng biểu diễn bộ nhớ, không thể nhầm với `Feet`. Cũng là cách vượt orphan rule (cài trait ngoài cho kiểu ngoài bằng cách bọc).
-- **GAT** (*generic associated type*, từ 1.65): `type Item<'a> where Self: 'a;` — kiểu liên kết có tham số lifetime. Cho phép *lending iterator*: mỗi phần tử trả ra mượn từ chính iterator (cửa sổ `&mut [u8]` vào bộ đệm nội bộ). `Iterator` chuẩn không làm được vì `Item` không phụ thuộc vào lần mượn `&mut self`.
-- **Blanket impl** `impl<T: Display + ?Sized> InDam for T` — cài trait cho **mọi** kiểu thỏa điều kiện. Thư viện chuẩn dùng mẫu này: `impl<T: Display> ToString for T` là lý do mọi kiểu `Display` có `.to_string()`. `?Sized` cho phép cả `str`.
-- **`async fn` trong trait**: `Kho::lay` là async. Ví dụ tự viết một executor tối giản bằng `Waker::noop()` (ổn định từ 1.85) để chạy future không chờ I/O — minh họa rằng `Future` chỉ là trait, runtime là chuyện của thư viện.
+**Associated type.** Trong `trait DonVi { type Goc; ... }`, mỗi kiểu cài trait chọn **đúng một** kiểu `Goc`. Điều này khác với generic `trait DonVi<Goc>`, cho phép một kiểu cài trait nhiều lần với nhiều `Goc` khác nhau. Ví dụ nổi tiếng nhất là `Iterator::Item`: một iterator chỉ sinh ra một loại phần tử, nên `Item` là associated type. Ngược lại, `From<T>` là generic, vì `String` có thể được tạo `From<&str>`, `From<char>`, `From<Box<str>>`...
+
+**Associated const.** `const KY_HIEU: &str;` là một hằng gắn với kiểu, truy cập bằng `Feet::KY_HIEU`. Nó cho phép code generic đọc thông tin tĩnh về kiểu mà không cần một giá trị cụ thể.
+
+**Newtype.** `struct Met(f64)` và `struct Feet(f64)` là hai kiểu khác nhau, dù cùng biểu diễn bộ nhớ (một `f64`). Trình biên dịch sẽ không cho phép truyền `Feet` vào hàm nhận `Met`. Chuyển đổi phải đi qua một hàm tường minh, như `1000 ft = 304.80 m` trong output. Sau khi biên dịch, newtype biến mất hoàn toàn — chi phí lúc chạy bằng không. Với nhóm của Minh, mọi số tiền trong code Rust mới đều là newtype theo đơn vị tiền tệ.
+
+Newtype còn là cách hợp pháp để vượt qua orphan rule của chương 9: bạn không thể cài `Display` cho `Vec<GiaoDich>`, nhưng có thể cài cho `struct DanhSachGiaoDich(Vec<GiaoDich>)`.
+
+**GAT — generic associated type** (từ 1.65). Associated type có thể có tham số, kể cả tham số lifetime: `type Item<'a> where Self: 'a;`. Điều này cho phép một mẫu gọi là *lending iterator*: iterator trả ra những phần tử *mượn từ chính nó*. Trong ví dụ, iterator trả về các cửa sổ `&mut [u8]` vào một bộ đệm nội bộ — mỗi lần `next` trả ra một tham chiếu độc quyền vào bộ đệm, và tham chiếu đó phải hết hạn trước lần `next` tiếp theo. `Iterator` chuẩn không làm được điều này, vì `Item` của nó không phụ thuộc vào lần mượn `&mut self`. GAT mở ra cách đọc dữ liệu lớn theo từng khối mà dùng lại cùng một bộ đệm.
+
+**Blanket impl.** `impl<T: Display + ?Sized> InDam for T` cài trait `InDam` cho **mọi** kiểu thỏa mãn `Display`, chỉ trong một dòng. Thư viện chuẩn dùng mẫu này rất nhiều: `impl<T: Display> ToString for T` là lý do mọi kiểu in được đều có phương thức `.to_string()`. Ký hiệu `?Sized` nới lỏng yêu cầu mặc định rằng `T` phải có kích thước biết trước, cho phép cài trait cho cả `str` — kiểu không có kích thước cố định.
+
+Một ứng dụng phổ biến của blanket impl là *extension trait*: thêm phương thức cho kiểu mà bạn không sở hữu. Bạn không thể thêm phương thức trực tiếp vào `str`, nhưng có thể định nghĩa `trait ChuoiViet { fn bo_dau(&self) -> String; }` và cài nó cho `str`. Người dùng chỉ cần `use ChuoiViet;` là gọi được `"Việt Nam".bo_dau()`.
+
+**`async fn` trong trait — và `Future` chỉ là một trait.** Trait `Kho` có phương thức `async fn lay(&self, k: u32) -> Option<String>`. Phần thú vị của ví dụ là cách nó chạy future đó: không có Tokio, chỉ là một vòng lặp gọi `poll` với một `Waker::noop()` — một waker "không làm gì" được ổn định từ Rust 1.85. Vì future trong ví dụ không chờ I/O thật, một lần `poll` là đủ để nó hoàn thành. Ví dụ này minh họa điều chương 16 đã nói: `Future` chỉ là một trait trong thư viện chuẩn; runtime là chuyện của thư viện.
 
 ### 3. Chọn generic, `impl Trait` hay `dyn Trait`
+
 | Tiêu chí | Generic / `impl Trait` | `dyn Trait` |
 |---|---|---|
 | Tốc độ gọi | Nhanh nhất, inline được | Gián tiếp qua vtable |
@@ -53,24 +82,37 @@ Ngày 23/9/1999, tàu Mars Climate Orbiter của NASA bị mất khi vào quỹ 
 | Plugin nạp lúc chạy | Không | Có |
 | Thời gian biên dịch | Lâu hơn | Nhanh hơn |
 
-Thực tế: mặc định generic; dùng `dyn` ở ranh giới hệ thống (plugin, middleware, handler HTTP) hoặc khi binary/thời gian biên dịch quan trọng.
+Quy tắc thực tế: **mặc định dùng generic**; dùng `dyn` ở *ranh giới* của hệ thống — plugin, middleware, handler HTTP, quy tắc nghiệp vụ nạp từ cấu hình — hoặc khi kích thước binary và thời gian biên dịch quan trọng hơn vài nano giây mỗi lời gọi.
+
+Hệ thống quy tắc chống gian lận của nhóm Minh là ví dụ điển hình cho `dyn`: danh sách quy tắc (`Vec<Box<dyn QuyTac + Send + Sync>>`) được nạp từ file cấu hình lúc khởi động, mỗi quy tắc một kiểu khác nhau — giới hạn số tiền, giới hạn tần suất, danh sách đen theo quốc gia. Bên trong mỗi quy tắc, mọi tính toán là generic và được inline đầy đủ.
 
 ## Góc chuyên sâu: chi phí thật của dynamic dispatch
-Một lời gọi qua vtable là: nạp con trỏ hàm từ bộ nhớ + gọi gián tiếp. Trên CPU hiện đại với bộ dự đoán nhánh tốt, chi phí thêm thường chỉ vài chu kỳ. Cái giá lớn hơn là **mất inline**: trình biên dịch không nhìn thấu lời gọi để tối ưu xuyên hàm (vector hóa, loại bỏ code chết). Trong vòng lặp nóng gọi hàm nhỏ hàng triệu lần, đó mới là điểm chậm. LLVM đôi khi *devirtualize* được khi biết chắc kiểu cụ thể.
+
+Một lời gọi qua vtable gồm hai bước: đọc con trỏ hàm từ vtable trong bộ nhớ, rồi gọi gián tiếp qua con trỏ đó. Trên CPU hiện đại với bộ dự đoán nhánh tốt, khi cùng một kiểu được gọi lặp lại, chi phí thêm chỉ vài chu kỳ.
+
+Cái giá lớn hơn thường bị bỏ qua là **mất khả năng inline**. Khi trình biên dịch không biết hàm nào sẽ được gọi, nó không thể chèn thân hàm vào chỗ gọi, và mất luôn mọi tối ưu xuyên hàm — vector hóa, loại bỏ code chết, gộp các phép tính. Trong một vòng lặp nóng gọi một hàm nhỏ hàng triệu lần, đó mới là điểm chậm thật sự. Đôi khi LLVM có thể *devirtualize* — chuyển lời gọi gián tiếp thành trực tiếp — khi nó chứng minh được kiểu cụ thể, nhưng đừng dựa vào điều đó.
+
+Lời khuyên: nếu một `dyn Trait` nằm trong vòng lặp nóng, hãy cân nhắc đổi thứ tự — duyệt theo kiểu ở bên ngoài, và vòng lặp generic ở bên trong — hoặc dùng một `enum` thay cho `dyn`, vì `match` trên enum thường được tối ưu tốt hơn.
 
 ## Lỗi thường gặp
-- `the trait cannot be made into an object` → trait có phương thức generic hoặc trả `Self`; thêm `where Self: Sized` hoặc tách trait.
-- Quên `'static` hoặc `+ Send` khi cất `Box<dyn Trait>` qua thread: `Box<dyn Fn() + Send + 'static>`.
-- Dùng associated type khi thực ra cần nhiều cài đặt (ví dụ `From<T>` phải là generic, không thể là associated type).
-- Blanket impl xung đột với impl cụ thể → Rust (stable) chưa có specialization; thiết kế lại.
+
+- **`the trait cannot be made into an object`.** Trait có phương thức generic hoặc trả về `Self`. Thêm `where Self: Sized` vào phương thức đó, hoặc tách thành hai trait.
+- **Quên `+ Send` hoặc `'static` khi cất `Box<dyn Trait>` để dùng qua luồng.** Viết đầy đủ: `Box<dyn Fn() + Send + 'static>`.
+- **Dùng associated type khi thực ra cần nhiều cài đặt.** Nếu một kiểu có thể có nhiều cách cài trait với tham số khác nhau, trait đó phải là generic.
+- **Blanket impl xung đột với impl cụ thể.** Rust ổn định chưa có *specialization*, nên `impl<T: Display> X for T` và `impl X for MyType` (nếu `MyType: Display`) sẽ xung đột. Thiết kế lại.
+- **Downcast khắp nơi.** Dấu hiệu bạn nên dùng enum.
 
 ## Bài tập
-1. Thêm `struct HopChon { chon: bool }` vào giao diện; dùng downcast để đếm số hộp được chọn.
-2. Viết newtype `Vnd(u64)` và `Usd(u64)`; cài `Add` chỉ cho cùng loại tiền và hàm đổi tiền tường minh.
-3. Viết lending iterator trả các dòng của một `String` bộ đệm được *tái sử dụng* khi đọc từ `BufRead`.
-4. Viết extension trait `ChuoiViet` cho `str` với `fn bo_dau(&self) -> String`.
+
+1. Thêm `struct HopChon { chon: bool }` vào giao diện. Dùng downcast để đếm số hộp được chọn.
+2. Viết newtype `Vnd(i64)` và `XuUsd(i64)`. Cài `Add` chỉ cho cùng loại tiền, và một hàm đổi tiền tường minh nhận tỷ giá. Thử cộng `Vnd` với `XuUsd` và đọc lỗi.
+3. Viết một lending iterator trả về các dòng của một `String` bộ đệm được *tái sử dụng* khi đọc từ `BufRead`.
+4. Viết extension trait `ChuoiViet` cho `str` với `fn bo_dau(&self) -> String` (chuyển "Việt Nam" thành "Viet Nam").
+5. Thiết kế trait `QuyTac` cho hệ thống chống gian lận, với phương thức `fn kiem_tra(&self, gd: &GiaoDich) -> KetQua`. Cài ba quy tắc và nạp chúng vào một `Vec<Box<dyn QuyTac + Send + Sync>>`.
 
 ## Tóm tắt
-- Generic: nhanh, binary lớn; `dyn`: linh hoạt, gọi qua vtable bằng fat pointer.
-- Upcasting (1.86) + `Any` cho phép chuyển và kiểm tra kiểu lúc chạy khi thật cần.
-- Associated type/const, GAT, blanket impl, newtype là bộ công cụ thiết kế API mạnh mà không tốn chi phí lúc chạy.
+
+- Generic cho tốc độ và inline, đổi lại binary lớn hơn; `dyn Trait` cho danh sách không đồng nhất và plugin, gọi qua vtable bằng fat pointer 16 byte.
+- Trait upcasting (1.86) cùng `Any` cho phép kiểm tra kiểu lúc chạy khi thật cần.
+- Associated type, associated const, GAT, blanket impl, extension trait và newtype là bộ công cụ thiết kế API mạnh mà không tốn chi phí lúc chạy.
+- Newtype biến những lỗi nhầm đơn vị — đã từng làm mất một con tàu vũ trụ — thành lỗi biên dịch.

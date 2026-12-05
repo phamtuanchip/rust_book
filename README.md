@@ -1,6 +1,10 @@
 # Lập trình Rust — Từ cơ bản đến chuyên sâu
 
-Sách tiếng Việt dạy Rust từ con số không tới lập trình hệ thống, đồng thời, `unsafe`/FFI, hiệu năng; phân tích **các dự án thật đã chuyển sang Rust** (Discord, Cloudflare, Android, Linux kernel, Windows, Firecracker, fish, Ruff, uv...) và **lập trình GPU trực tiếp từ Rust** (wgpu compute shader, CUDA qua cudarc, rust-gpu, Burn, Candle, Zed).
+Sách tiếng Việt dạy Rust từ con số không tới lập trình hệ thống, đồng thời, `unsafe`/FFI, hiệu năng; phân tích **các dự án thật đã chuyển sang Rust** (Discord, Cloudflare, Android, Linux kernel, Windows, Firecracker, fish, Ruff, uv...) và **lập trình GPU trực tiếp từ Rust** (wgpu compute shader, rust-gpu, Burn, Candle, Zed; CUDA trình bày ở dạng lý thuyết kèm yêu cầu phần cứng).
+
+Sách viết theo lối kể chuyện: một nhóm kỹ sư (hư cấu) ở một công ty thanh toán Việt Nam đi từ đêm hệ thống sập vì lỗi bộ nhớ trong code C, qua việc dùng AI agent dịch code sang Rust và kiểm chứng bằng trình biên dịch, đến chấm điểm gian lận trên GPU — xuyên suốt cùng lịch sử ngôn ngữ và làn sóng viết lại sang Rust của cả ngành.
+
+**Tác giả**: Tommy Pham.
 
 - **Đọc online**: https://phamtuanchip.github.io/rust_book/
 - **Tải PDF** (sinh lại mỗi lần phát hành): https://github.com/phamtuanchip/rust_book/releases/latest/download/lap-trinh-rust.pdf
@@ -14,14 +18,14 @@ Sách tiếng Việt dạy Rust từ con số không tới lập trình hệ th�
 | 2. Trung cấp | 7 Xử lý lỗi & kiểu never `!` · 8 Collections · 9 Generic & trait · 10 Lifetime · 11 Closure & iterator · 12 Module, crate, workspace · 13 Kiểm thử |
 | 3. Nâng cao | 14 Smart pointer · 15 Đồng thời · 16 Async/Tokio · 17 Trait nâng cao · 18 Macro · 19 Unsafe & `Allocator` · 20 FFI · 21 Hiệu năng & SIMD · 22 `no_std`, nhúng, WebAssembly |
 | 4. Dự án thực tế | 23 Vì sao chuyển sang Rust · 24 Dịch vụ mạng không GC (Discord, Cloudflare Pingora, Figma, npm, Dropbox) · 25 Hệ điều hành & hạ tầng (Linux, Windows, Android, Firecracker, fish) · 26 Công cụ dev (Ruff, uv, SWC, Turbopack, Biome) · 27 Song song trên CPU (Rayon) |
-| 5. Rust và GPU | 28 Kiến trúc GPU · 29 Compute shader với wgpu · 30 CUDA từ Rust & kernel bằng Rust · 31 Dự án GPU thực tế (Zed, Burn, Candle, driver GPU) |
+| 5. Rust và GPU | 28 Kiến trúc GPU · 29 Compute shader với wgpu · 30 CUDA và Rust (lý thuyết, yêu cầu phần cứng) · 31 Dự án GPU thực tế (Zed, Burn, Candle, driver GPU) |
 | 6. Phụ lục | 32 Lộ trình học tiếp & cheat sheet |
 
 Mỗi chương: **Mục tiêu → Câu chuyện → Kiến thức → Ví dụ chạy được → Góc chuyên sâu → Lỗi thường gặp → Bài tập → Tóm tắt**.
 
 ## Code mẫu
 
-`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **47 ví dụ**, tất cả:
+`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **46 ví dụ**, tất cả:
 - biên dịch sạch với `-D warnings` và `cargo clippy -- -D warnings`;
 - được chèn nguyên văn vào sách (không dán tay);
 - có **output thật** trong `code/chapter-NN/out/*.txt` (ghi trên máy tác giả: Windows 11, 8 luồng CPU, GPU Intel Iris Xe).
@@ -33,14 +37,14 @@ cargo run --release --bin gpu_matmul      # nhân ma trận trên GPU (wgpu)
 cargo test --workspace                    # unit + integration + doc test
 ```
 
-Ví dụ GPU dùng wgpu nên chạy trên mọi GPU (Vulkan/Metal/DX12/GL); ví dụ CUDA (`cuda_saxpy`) biên dịch ở mọi nơi và chỉ chạy kernel khi có GPU NVIDIA + driver.
+Ví dụ GPU dùng wgpu nên chạy trên mọi GPU (Vulkan/Metal/DX12/GL), kể cả GPU tích hợp trong laptop; CI dùng Vulkan phần mềm (lavapipe). Chương 30 (CUDA) chỉ có code minh họa, không nằm trong bộ ví dụ chạy tự động; yêu cầu phần cứng ghi ở cuối chương.
 
 ## Cấu trúc repo
 
 ```
 rust_book/
 ├── manuscript/              # nguồn sách (Markdown + front-matter)
-├── code/                    # Cargo workspace, 32 chương + crate proc-macro chapter-18-derive
+├── code/                    # Cargo workspace (chương 30 không có code) + crate proc-macro chapter-18-derive
 ├── templates/               # book.css (HTML), print.css (PDF)
 ├── tools/build.js           # node tools/build.js check|html|pdf|all
 ├── tools/verify.js          # build + chạy mọi ví dụ, ghi output thật
@@ -78,13 +82,12 @@ Repo có agent Claude Code `tac-gia-sach-lap-trinh` (`.claude/agents/`) và skil
 
 ## Tiến độ
 
-- [x] 32 chương + lời tựa, HTML + PDF.
-- [x] 47/47 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
+- [x] 32 chương + lời tựa + 6 trang mở đầu phần, viết theo lối kể chuyện; HTML + PDF.
+- [x] 46/46 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
 - [x] Ví dụ GPU (wgpu) chạy thật trên Intel Iris Xe; kết quả GPU khớp CPU.
-- [ ] Chạy `cuda_saxpy` trên máy có GPU NVIDIA và ghi output thật (hiện chỉ biên dịch + thoát êm khi không có CUDA).
 - [ ] Rà soát lại các mốc thời gian và số liệu case study ở Phần 4–5 với nguồn gốc trước mỗi lần phát hành lớn.
 - [ ] EPUB (pandoc) cho bản ebook.
 
 ## Giấy phép
 
-Code: MIT (xem [LICENSE](LICENSE)). Nội dung sách: © tác giả, đọc miễn phí online; vui lòng ghi nguồn khi trích dẫn.
+Code: MIT (xem [LICENSE](LICENSE)). Nội dung sách: © Tommy Pham, đọc miễn phí online; vui lòng ghi nguồn khi trích dẫn.

@@ -8,70 +8,158 @@ code: code/chapter-09
 # Chương 9. Generic và trait
 
 ## Mục tiêu
-- Viết hàm, struct generic với **trait bound**.
-- Định nghĩa trait, phương thức mặc định; cài trait cho kiểu của mình và kiểu chuẩn.
-- Hiểu monomorphization và sự khác nhau giữa `impl Trait`, `T: Trait`, `dyn Trait`.
 
-## Câu chuyện
-Rust không có kế thừa lớp. Thay vào đó là **trait**: một tập hành vi mà kiểu nào cũng có thể cài, kể cả kiểu bạn không viết ra (trong giới hạn của *orphan rule*). Nếu bạn từng thấy cây kế thừa Java sâu 7 tầng với `AbstractBaseManagerFactoryImpl`, bạn sẽ hiểu vì sao các ngôn ngữ mới (Go, Rust, Swift) đều chọn hướng "hợp thành + interface" thay vì kế thừa.
+Đến đây, bạn đã có thể viết những chương trình Rust làm việc với một kiểu dữ liệu cụ thể. Nhưng phần mềm thực tế cần *trừu tượng*: một hàm sắp xếp dùng được cho mọi kiểu so sánh được, một hệ thống thanh toán làm việc với nhiều ngân hàng có định dạng khác nhau. Chương này giới thiệu hai công cụ trừu tượng của Rust. Đọc xong, bạn sẽ:
+
+- viết hàm và struct **generic** với **trait bound**;
+- định nghĩa trait, viết phương thức mặc định, cài trait cho kiểu của mình và cho kiểu của thư viện chuẩn;
+- hiểu *monomorphization* — lý do generic của Rust nhanh như code viết tay;
+- phân biệt ba cách viết "một thứ gì đó có hành vi X": `T: Trait`, `impl Trait` và `dyn Trait`.
+
+## Câu chuyện: mười hai ngân hàng, một cây kế thừa
+
+Công ty của Minh kết nối với mười hai ngân hàng đối tác. Mỗi ngân hàng gửi dữ liệu thẻ theo một định dạng hơi khác: ngân hàng này dùng trường độ dài 2 byte, ngân hàng kia 3 byte; ngân hàng này mã hóa số tiền theo BCD, ngân hàng kia theo ASCII; một ngân hàng còn thêm một trường mở rộng không có trong đặc tả chuẩn.
+
+Phiên bản Java cũ của lớp xử lý được tổ chức theo cây kế thừa cổ điển:
+
+```text
+AbstractBankAdapter
+ └── AbstractIso8583Adapter
+      ├── AbstractBcdAmountAdapter
+      │    ├── BankAAdapter
+      │    └── BankBAdapter
+      │         └── BankBV2Adapter     (BankB đổi định dạng năm 2021)
+      └── AbstractAsciiAmountAdapter
+           └── ...
+```
+
+Sáu tầng. Muốn biết `BankBV2Adapter` phân tích số tiền thế nào, bạn phải đọc ngược lên qua bốn lớp cha, mỗi lớp ghi đè vài phương thức của lớp trên. Một lần, có người sửa một phương thức trong `AbstractIso8583Adapter` để xử lý lỗi của ngân hàng A, và vô tình làm hỏng ngân hàng F — vì F kế thừa phương thức đó qua một nhánh khác mà không ai nhớ.
+
+Khi viết lại bằng Rust, nhóm không thể dùng cấu trúc này, vì **Rust không có kế thừa lớp**. Ban đầu Minh thấy đó là một thiếu sót. Ba tuần sau, anh thấy đó là một sự giải thoát.
+
+Thay cho kế thừa, Rust có **trait**: một tập hành vi mà một kiểu cam kết cung cấp. Mỗi ngân hàng là một kiểu riêng, cài đặt trait `DinhDangNganHang` theo cách của mình. Những phần dùng chung được viết thành hàm generic hoặc phương thức mặc định của trait. Không có tầng nào ẩn giấu, không có "phương thức này được ghi đè ở đâu đó phía trên". Go, Swift, Kotlin và hầu hết ngôn ngữ ra đời sau năm 2009 đều đi theo hướng tương tự: *hợp thành và interface* thay vì *kế thừa*.
 
 ## Kiến thức
 
-### 1. Ví dụ
+### 1. Ví dụ tổng hợp
 
 {{bin:chapter-09/generic_trait}}
 
 {{out:chapter-09/generic_trait}}
 
-### 2. Trait
-- `trait HinhHoc { fn dien_tich(&self) -> f64; fn ten(&self) -> String { ... } }` — phương thức không có thân phải cài; có thân là **mặc định**, kiểu có thể ghi đè (`Vuong` ghi đè `ten`, `Tron` dùng mặc định "hinh").
-- Trait chuẩn quan trọng: `Debug`, `Display`, `Clone`, `Copy`, `PartialEq/Eq`, `PartialOrd/Ord`, `Hash`, `Default`, `From/Into`, `Iterator`, `Drop`, `Add/Sub/...` (nạp chồng toán tử).
-- **Orphan rule**: chỉ được `impl Trait for Kieu` khi trait *hoặc* kiểu thuộc crate của bạn. Tránh hai crate cùng cài một trait cho một kiểu và xung đột.
+Ví dụ này gói nhiều khái niệm trong chưa đầy một trăm dòng. Ta sẽ tách từng phần.
+
+### 2. Trait: hợp đồng về hành vi
+
+```rust
+trait HinhHoc {
+    fn dien_tich(&self) -> f64;
+    fn ten(&self) -> String {
+        String::from("hinh")
+    }
+}
+```
+
+Một trait khai báo các phương thức mà kiểu cài đặt nó phải có. Phương thức không có thân — như `dien_tich` — **bắt buộc** phải cài. Phương thức có thân — như `ten` — là phương thức **mặc định**: kiểu có thể dùng nguyên, hoặc ghi đè. Trong ví dụ, `Vuong` ghi đè `ten` để in ra cạnh hình vuông, còn `Tron` dùng mặc định và in ra "hinh".
+
+Nếu bạn quen Java, trait giống `interface` có phương thức `default`. Nếu bạn quen Go, nó giống `interface`, với một khác biệt quan trọng: trong Go, một kiểu tự động thỏa mãn interface nếu nó có đủ phương thức (*structural typing*); trong Rust, bạn phải viết rõ `impl HinhHoc for Vuong` (*nominal typing*). Việc viết rõ ràng này giúp tránh trường hợp một kiểu "vô tình" thỏa mãn một interface mà người viết không hề có ý định.
+
+Thư viện chuẩn định nghĩa rất nhiều trait mà bạn sẽ gặp liên tục:
+
+- `Debug`, `Display` — in ra cho lập trình viên và cho người dùng.
+- `Clone`, `Copy` — sao chép.
+- `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash` — so sánh, sắp xếp, dùng làm khóa băm.
+- `Default` — giá trị mặc định.
+- `From`, `Into` — chuyển đổi giữa các kiểu (chương 7 đã dùng `From` cho lỗi).
+- `Iterator` — chương 11.
+- `Drop` — dọn dẹp khi bị hủy (chương 4).
+- `Add`, `Sub`, `Mul`... — nạp chồng toán tử.
+
+**Orphan rule.** Bạn được phép viết `impl Trait for Kieu` khi *hoặc* trait *hoặc* kiểu thuộc về crate của bạn. Bạn có thể cài `Display` (trait của thư viện chuẩn) cho `Vuong` (kiểu của bạn), và cài `HinhHoc` (trait của bạn) cho `f64` (kiểu của thư viện chuẩn). Nhưng bạn không thể cài `Display` cho `Vec<i32>` — cả hai đều không thuộc về bạn. Quy tắc này nghe có vẻ hạn chế, nhưng nó ngăn một tình huống tồi tệ: hai crate khác nhau cùng cài cùng một trait cho cùng một kiểu theo hai cách khác nhau, và chương trình của bạn không biết dùng cách nào.
 
 ### 3. Generic và trait bound
-- `fn lon_nhat<T: PartialOrd + Copy>(xs: &[T]) -> Option<T>` hoạt động cho `i32`, `f64`, `char`... nhưng chỉ những kiểu so sánh và sao chép được. Thiếu bound → lỗi biên dịch *tại định nghĩa hàm*, không phải tại chỗ gọi (khác template C++).
-- Bound dài thì dùng `where`:
-  ```rust
-  fn in_bang<K, V>(m: &HashMap<K, V>) where K: Display + Ord, V: Debug { ... }
-  ```
-- `impl<T: Add<Output = T>> Add for Vec2<T>`: cài `+` cho `Vec2<T>` **khi và chỉ khi** `T` cộng được. `Vec2<i32>` và `Vec2<f64>` đều có `+`; `Vec2<String>` thì không (vì `String + String` không phải `Add<Output = String>` theo cách đó).
-- `impl<T: Display> Vec2<T> { fn in_dep ... }` — phương thức chỉ tồn tại khi `T: Display`. Gọi là *impl có điều kiện*.
 
-### 4. Ba cách viết "thứ gì đó cài trait X"
+```rust
+fn lon_nhat<T: PartialOrd + Copy>(xs: &[T]) -> Option<T>
+```
+
+Hàm này tìm phần tử lớn nhất trong một slice, và hoạt động với `i32`, `f64`, `char` — mọi kiểu `T` thỏa mãn hai điều kiện: so sánh được (`PartialOrd`) và sao chép được (`Copy`). Phần `T: PartialOrd + Copy` gọi là **trait bound**.
+
+Một điểm khác biệt quan trọng so với template của C++: trong C++, bạn có thể viết template mà không nói gì về `T`, và lỗi chỉ xuất hiện khi ai đó dùng template với một kiểu không phù hợp — thường là một thông báo lỗi dài vài trang, chỉ vào bên trong thư viện. Trong Rust, nếu thân hàm dùng `>` mà bạn chưa khai báo `T: PartialOrd`, trình biên dịch báo lỗi **ngay tại định nghĩa hàm**. Và khi người gọi truyền một kiểu không thỏa mãn bound, lỗi chỉ đúng vào chỗ gọi, nói rõ kiểu nào thiếu trait nào.
+
+Khi bound dài, dùng mệnh đề `where` cho dễ đọc:
+
+```rust
+fn in_bang<K, V>(m: &HashMap<K, V>)
+where
+    K: Display + Ord,
+    V: Debug,
+{ ... }
+```
+
+**Generic struct và impl có điều kiện.** `Vec2<T>` là một vector hai chiều với tọa độ kiểu `T` bất kỳ. Phần thú vị là:
+
+```rust
+impl<T: Add<Output = T>> Add for Vec2<T> { ... }
+```
+
+Dòng này nói: "cài phép `+` cho `Vec2<T>` *khi và chỉ khi* bản thân `T` cộng được". Vì vậy `Vec2<i32>` và `Vec2<f64>` đều cộng được, nhưng `Vec2<bool>` thì không — và nếu bạn cố cộng, trình biên dịch báo lỗi rõ ràng.
+
+Tương tự, `impl<T: Display> Vec2<T> { fn in_dep ... }` thêm phương thức `in_dep` chỉ cho những `Vec2<T>` mà `T` in được. Đây gọi là *impl có điều kiện*, và nó cho phép một kiểu generic có những khả năng khác nhau tùy vào kiểu bên trong — một điều rất khó làm với kế thừa.
+
+### 4. Ba cách viết "một thứ có hành vi X"
+
 | Cách viết | Cơ chế | Khi nào |
 |---|---|---|
-| `fn f<T: HinhHoc>(x: &T)` | Static dispatch, sinh một bản hàm cho mỗi `T` | Hiệu năng, kiểu biết lúc biên dịch |
+| `fn f<T: HinhHoc>(x: &T)` | Static dispatch: sinh một bản hàm cho mỗi `T` | Hiệu năng, kiểu biết lúc biên dịch |
 | `fn f(x: &impl HinhHoc)` | Giống trên, viết gọn | Như trên, khi không cần đặt tên `T` |
-| `fn f(x: &dyn HinhHoc)` | Dynamic dispatch qua vtable | Danh sách nhiều kiểu khác nhau, giảm kích thước binary |
-| `fn f() -> impl Iterator<Item=u32>` | Trả kiểu cụ thể nhưng giấu tên | Trả iterator/closure mà không phải viết kiểu dài |
+| `fn f(x: &dyn HinhHoc)` | Dynamic dispatch qua vtable | Danh sách gồm nhiều kiểu khác nhau; giảm kích thước binary |
+| `fn f() -> impl Iterator<Item=u32>` | Trả về một kiểu cụ thể nhưng giấu tên | Trả về iterator hoặc closure mà không phải viết kiểu dài |
 
-`tong_dien_tich(&[&v, &t])` nhận `&[&dyn HinhHoc]` vì mảng phải đồng nhất kiểu — `Vuong` và `Tron` khác kiểu, chỉ chung trait. Chương 17 đi sâu `dyn`.
+Trong ví dụ, `tong_dien_tich(&[&v, &t])` nhận `&[&dyn HinhHoc]`. Vì sao không dùng generic? Vì một slice phải chứa các phần tử *cùng kiểu*, mà `Vuong` và `Tron` là hai kiểu khác nhau, chỉ có chung trait `HinhHoc`. `&dyn HinhHoc` là một "tham chiếu tới thứ gì đó cài `HinhHoc`, kiểu cụ thể chỉ biết lúc chạy". Mỗi lời gọi `dien_tich` sẽ tra một bảng phương thức (*vtable*) để tìm hàm đúng — giống phương thức ảo trong C++ hay mọi lời gọi phương thức trong Java.
+
+Còn `day_chan` trả về `impl Iterator<Item = u32>`. Kiểu thật của giá trị trả về là một thứ dài dòng như `Filter<Range<u32>, {closure}>` — thậm chí không thể viết ra được, vì closure không có tên. `impl Iterator` cho phép bạn nói "tôi trả về một iterator các `u32`", trong khi trình biên dịch vẫn biết kiểu chính xác và tối ưu đầy đủ.
+
+Trong thư viện thẻ của nhóm Minh, hàm phân tích chính là generic — `fn phan_tich<D: DinhDangNganHang>(du_lieu: &[u8]) -> Result<GiaoDich, Loi>` — vì mỗi luồng xử lý biết trước nó làm việc với ngân hàng nào, và hiệu năng là quan trọng. Còn bảng định tuyến chọn ngân hàng theo mã BIN thì chứa `Box<dyn DinhDangNganHang>`, vì danh sách ngân hàng được nạp từ cấu hình lúc chạy. Chương 17 sẽ đi sâu vào `dyn`.
 
 ## Góc chuyên sâu: monomorphization
-Khi bạn gọi `lon_nhat(&[3, 9, 2])` và `lon_nhat(&[1.5, -2.0])`, trình biên dịch sinh **hai hàm riêng** `lon_nhat::<i32>` và `lon_nhat::<f64>`, mỗi hàm được tối ưu riêng như viết tay. Không có boxing, không có kiểm tra kiểu lúc chạy — khác generic Java (type erasure, phải đóng hộp `Integer`).
 
-Cái giá: mỗi kiểu một bản → binary lớn hơn và biên dịch lâu hơn. Mẹo trong thư viện lớn: hàm generic mỏng gọi một hàm không generic làm phần việc nặng:
+Khi bạn gọi `lon_nhat(&[3, 9, 2])` và `lon_nhat(&[1.5, -2.0])`, trình biên dịch Rust sinh ra **hai hàm riêng biệt**: `lon_nhat::<i32>` và `lon_nhat::<f64>`. Mỗi bản được tối ưu riêng, như thể bạn viết tay hai hàm cho hai kiểu. Quá trình này gọi là *monomorphization* — biến một hàm đa hình thành nhiều hàm đơn hình.
+
+Kết quả: generic trong Rust không có chi phí lúc chạy. Không có boxing, không có kiểm tra kiểu, không có lời gọi gián tiếp. So sánh với Java, nơi generic dùng *type erasure*: `List<Integer>` thực chất là `List<Object>`, mỗi số nguyên phải được đóng hộp thành một đối tượng `Integer` trên heap, và mỗi lần lấy ra phải ép kiểu.
+
+Tất nhiên, không có gì miễn phí hoàn toàn. Mỗi kiểu một bản hàm có nghĩa là binary lớn hơn và thời gian biên dịch dài hơn. Trong các thư viện lớn, có một kỹ thuật phổ biến để giảm thiểu: hàm generic chỉ là một lớp vỏ mỏng, chuyển đổi tham số rồi gọi một hàm *không* generic chứa phần lớn logic.
+
 ```rust
 pub fn doc_file<P: AsRef<Path>>(p: P) -> io::Result<String> {
-    fn trong(p: &Path) -> io::Result<String> { /* phần lớn code ở đây, chỉ một bản */ }
+    fn trong(p: &Path) -> io::Result<String> {
+        // phần lớn code ở đây — chỉ biên dịch một lần
+    }
     trong(p.as_ref())
 }
 ```
-Thư viện chuẩn dùng mẫu này rất nhiều.
+
+Hàm `doc_file` nhận được mọi thứ có thể coi như đường dẫn (`&str`, `String`, `PathBuf`...), nhưng chỉ phần `as_ref()` nhỏ xíu bị nhân bản cho mỗi kiểu. Thư viện chuẩn của Rust dùng mẫu này rất nhiều.
 
 ## Lỗi thường gặp
-- Thiếu bound: `binary operation > cannot be applied to type T` → thêm `T: PartialOrd`.
-- Muốn cài `Display` cho `Vec<MyType>` → vi phạm orphan rule. Bọc trong newtype `struct DanhSach(Vec<MyType>)` (chương 17).
-- Trả `impl Trait` từ hai nhánh `if` có kiểu cụ thể khác nhau → lỗi; dùng `Box<dyn Trait>` hoặc enum.
-- Lạm dụng generic cho mọi thứ khiến thời gian biên dịch tăng vọt.
+
+- **Thiếu trait bound.** Lỗi `binary operation '>' cannot be applied to type 'T'`. Thêm `T: PartialOrd`. Thông báo lỗi thường gợi ý luôn bound cần thêm.
+- **Muốn cài `Display` cho `Vec<KieuCuaToi>`.** Vi phạm orphan rule. Bọc trong một newtype: `struct DanhSach(Vec<KieuCuaToi>)`, rồi cài `Display` cho `DanhSach` (chương 17).
+- **Trả về `impl Trait` từ hai nhánh `if` có kiểu cụ thể khác nhau.** `impl Trait` vẫn phải là *một* kiểu cụ thể. Dùng `Box<dyn Trait>` hoặc một enum bọc cả hai.
+- **Tái tạo cây kế thừa bằng trait.** Những người đến từ Java đôi khi cố mô phỏng kế thừa bằng chuỗi trait kế thừa nhau và struct lồng struct. Hãy dừng lại và hỏi: mình cần chia sẻ *dữ liệu* hay *hành vi*? Dữ liệu chung thì dùng hợp thành (struct chứa struct); hành vi chung thì dùng trait với phương thức mặc định.
+- **Lạm dụng generic.** Biến mọi hàm thành generic làm thời gian biên dịch tăng vọt mà không được gì. Chỉ dùng generic khi thật sự cần nhiều kiểu.
 
 ## Bài tập
-1. Thêm `struct TamGiac { a: f64, b: f64, c: f64 }` cài `HinhHoc` (công thức Heron).
+
+1. Thêm `struct TamGiac { a: f64, b: f64, c: f64 }` cài `HinhHoc`, tính diện tích bằng công thức Heron.
 2. Viết `fn tong<T: std::iter::Sum<T> + Copy>(xs: &[T]) -> T`.
-3. Cài `Mul<f64>` cho `Vec2<f64>` (nhân vô hướng) và `Neg`.
-4. Viết trait `MoTa` có phương thức mặc định `fn mo_ta(&self) -> String` dựa trên `Debug`, rồi cài cho mọi `T: Debug` bằng một dòng (blanket impl — gợi ý ở chương 17).
+3. Cài `Mul<f64>` cho `Vec2<f64>` (nhân vô hướng) và `Neg` (đổi dấu).
+4. Viết trait `MoTa` có phương thức mặc định `fn mo_ta(&self) -> String` dựa trên `Debug`, rồi cài nó cho *mọi* `T: Debug` chỉ bằng một dòng (gợi ý: *blanket impl*, chương 17).
+5. Thiết kế trait `DinhDangNganHang` với các phương thức `ma_bin(&self) -> &str`, `doc_so_tien(&self, du_lieu: &[u8]) -> Result<u64, LoiPhanTich>`, và một phương thức mặc định `kiem_tra_do_dai`. Cài nó cho hai ngân hàng giả định có định dạng số tiền khác nhau.
 
 ## Tóm tắt
-- Trait định nghĩa hành vi chung; generic + trait bound viết code một lần cho nhiều kiểu.
-- Generic được monomorphize: nhanh như viết tay, đổi lại binary lớn hơn.
-- `impl Trait` cho gọn, `dyn Trait` khi cần đa hình lúc chạy.
+
+- Rust không có kế thừa lớp. Trait định nghĩa hành vi chung; mỗi kiểu cài trait một cách tường minh. Orphan rule ngăn xung đột giữa các crate.
+- Generic cùng trait bound cho phép viết code một lần cho nhiều kiểu. Lỗi được báo ngay tại định nghĩa và tại chỗ gọi, không phải sâu trong thư viện.
+- Generic được monomorphize: nhanh như viết tay, đổi lại binary lớn hơn và biên dịch lâu hơn.
+- `T: Trait` và `impl Trait` cho static dispatch; `dyn Trait` cho đa hình lúc chạy khi cần chứa nhiều kiểu khác nhau trong cùng một tập hợp.

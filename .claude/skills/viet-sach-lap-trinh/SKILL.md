@@ -28,6 +28,8 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 **Mục tiêu → Câu chuyện/động lực → Kiến thức (mục đánh số) → Ví dụ chạy được → Góc chuyên sâu (bên dưới lớp trừu tượng: bộ nhớ, chi phí, assembly) → Lỗi thường gặp → Bài tập → Tóm tắt.**
 
 - Mỗi khái niệm: *vì sao cần* → *cách dùng* → *điều gì xảy ra bên dưới* → *khi nào không nên dùng*.
+- **Lối viết kể chuyện, không phải tài liệu tra cứu**: mỗi chương 2.000–4.000 từ văn xuôi liền mạch; phần "Câu chuyện" là một cảnh cụ thể (nhân vật, thời điểm, sự cố, đối thoại ngắn) nối với mạch truyện xuyên suốt của sách; phần Kiến thức giải thích bằng đoạn văn, gạch đầu dòng chỉ cho liệt kê thật sự. Nhân vật hư cấu phải được tuyên bố là hư cấu trong lời tựa; không gán lời nói hư cấu cho người thật.
+- Mạch truyện của rust_book: nhóm kỹ sư công ty thanh toán (Minh, chị Lan, anh Khoa, Vy, anh Tùng) — đêm sập vì lỗi C → AI dịch sang Rust + ba cửa kiểm tra (trình biên dịch, test dữ liệu vàng, người review) → chạy song song → GPU chấm điểm gian lận → một năm sau (chương cuối). Giữ con số nhất quán với output thật.
 - Chương dự án thực tế: bài toán gốc → vì sao ngôn ngữ cũ không giải được → kiến trúc giải pháp → số liệu **có nguồn** (link bài gốc) → ví dụ thu nhỏ chạy được → bài học áp dụng.
 
 ## 3. Quy tắc nội dung
@@ -42,7 +44,8 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 
 - Không dán code/output bằng tay: dùng `{{code:chapter-NN/<duong-dan>}}` và `{{out:chapter-NN/<ten>}}`; build.js chèn file thật.
 - Mỗi ví dụ phải biên dịch sạch (không cảnh báo) và chạy được trước khi vào sách; output ghi bằng `npm run verify`.
-- Ví dụ cần phần cứng đặc biệt (GPU NVIDIA, MCU): vẫn phải **biên dịch** được trong CI; khi chạy thiếu phần cứng thì in thông báo rõ ràng thay vì panic.
+- Ví dụ cần phần cứng đặc biệt mà tác giả không có để chạy thật (vd. GPU NVIDIA cho CUDA): viết chương ở dạng **lý thuyết**, code chỉ là minh họa (không có trường `code:` trong front-matter), và ghi rõ **yêu cầu phần cứng/phần mềm** (đời GPU, driver, toolkit, hệ điều hành). Không đưa output tự tính tay vào sách như thể là output thật.
+- GPU nói chung: ưu tiên wgpu (chạy trên mọi GPU và trên CI bằng Vulkan phần mềm).
 - Code ngắn, một ý; chú thích tiếng Việt không dấu hoặc có dấu đều được nhưng thống nhất trong một repo.
 
 ## 5. Quy trình

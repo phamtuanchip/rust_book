@@ -8,45 +8,99 @@ code: code/chapter-07
 # Chương 7. Xử lý lỗi: Result, Option, panic và kiểu never
 
 ## Mục tiêu
-- Phân biệt **lỗi có thể phục hồi** (`Result`) và **lỗi lập trình** (`panic!`).
-- Dùng toán tử `?`, `map_err`, `ok_or`, chuyển đổi lỗi bằng `From`.
-- Thiết kế kiểu lỗi riêng; biết khi nào dùng `Box<dyn Error>`, `thiserror`, `anyhow`.
-- Hiểu kiểu never `!` — ổn định từ **Rust 1.100**.
 
-## Câu chuyện
-Trong Java, chữ ký `int parse(String s)` không cho biết hàm có thể ném exception gì (trừ checked exception, thứ mà phần lớn code né tránh). Trong Go, `v, err := parse(s)` buộc bạn nhìn thấy lỗi, nhưng quên kiểm tra `err` vẫn biên dịch được. Trong C, mã lỗi trả về `-1` hoặc `errno` dễ bị bỏ qua nhất.
+Mọi chương trình thật đều phải đối mặt với lỗi: file không tồn tại, mạng chập chờn, người dùng nhập "abc" vào ô số tiền, ngân hàng đối tác trả về một mã lỗi chưa từng thấy. Cách một ngôn ngữ xử lý lỗi định hình toàn bộ phong cách code viết bằng nó. Đọc xong chương này, bạn sẽ:
 
-Rust đặt lỗi vào **kiểu trả về**: `fn parse(s: &str) -> Result<u32, ParseIntError>`. Muốn lấy `u32` ra, bạn *phải* xử lý trường hợp `Err` — bằng `match`, bằng `?` (đẩy lên trên), hoặc bằng `unwrap()` (tuyên bố công khai "tôi chấp nhận panic ở đây"). Và `Result` có `#[must_use]`: bỏ qua nó là cảnh báo.
+- phân biệt **lỗi có thể phục hồi** (dùng `Result`) với **lỗi lập trình** (dùng `panic!`), và biết khi nào chọn cái nào;
+- dùng thành thạo toán tử `?`, `map_err`, `ok_or`, và chuyển đổi lỗi tự động qua `From`;
+- thiết kế kiểu lỗi riêng; biết khi nào dùng `Box<dyn Error>`, `thiserror` hay `anyhow`;
+- hiểu kiểu never `!` — một trong những tính năng chờ đợi lâu nhất của Rust, chính thức ổn định ở **Rust 1.100**.
+
+## Câu chuyện: dòng `err` bị bỏ qua
+
+Khi nhóm của Minh bắt đầu viết lại thư viện thẻ, việc đầu tiên Vy làm là đưa toàn bộ mã C cho AI agent và yêu cầu một bản Rust. Như đã kể ở phần mở đầu, bản nháp đầu tiên có 143 lỗi biên dịch. Khoảng một phần ba trong số đó có chung một nguồn gốc: mã C trả về mã lỗi dạng số nguyên — `-1` nghĩa là "dữ liệu ngắn quá", `-2` là "sai checksum", `-3` là "không nhận ra loại thẻ" — và ở rất nhiều chỗ, mã C *không kiểm tra* giá trị trả về. Agent dịch sang Rust trung thành đến mức gọi hàm trả về `Result` rồi bỏ qua nó, và trình biên dịch Rust cảnh báo ở từng chỗ một.
+
+Minh nhận ra vấn đề này không chỉ có ở mã C. Anh mở dịch vụ trạng thái giao dịch viết bằng Go và tìm kiếm mẫu `_ = ` và `, _ :=`. Ba mươi bảy kết quả — ba mươi bảy chỗ lỗi bị lờ đi một cách có chủ đích hoặc vô tình. Một trong số đó là lời gọi ghi log kiểm toán; nếu ổ đĩa đầy, giao dịch vẫn được xử lý nhưng không có dấu vết nào được ghi lại.
+
+Mỗi ngôn ngữ có một triết lý xử lý lỗi riêng, và mỗi triết lý có một điểm mù:
+
+- **C** trả mã lỗi qua giá trị trả về hoặc biến toàn cục `errno`. Bỏ qua chúng là việc dễ nhất trên đời — chỉ cần không viết gì cả.
+- **Java** dùng exception. Chữ ký `int parse(String s)` không cho bạn biết nó có thể ném gì. Checked exception được thiết kế để giải quyết điều đó, nhưng phần lớn code né tránh chúng bằng cách bọc thành `RuntimeException`.
+- **Go** trả lỗi như một giá trị thứ hai: `v, err := parse(s)`. Rất rõ ràng — bạn nhìn thấy lỗi ngay. Nhưng nếu bạn quên viết `if err != nil`, chương trình vẫn biên dịch và dùng `v` với giá trị mặc định.
+
+Rust chọn một cách khác: **lỗi nằm trong kiểu trả về**, và bạn không thể lấy giá trị ra mà không đối diện với khả năng có lỗi.
 
 ## Kiến thức
 
 ### 1. `Result` và toán tử `?`
 
+Như bạn đã thấy ở chương 6, `Result<T, E>` là một enum với hai biến thể: `Ok(T)` chứa giá trị khi thành công, `Err(E)` chứa lỗi khi thất bại. Một hàm phân tích số có chữ ký:
+
+```rust
+fn parse(s: &str) -> Result<u32, ParseIntError>
+```
+
+Chữ ký này nói với người gọi mọi điều họ cần biết: hàm có thể thất bại, và nếu thất bại thì lỗi có kiểu `ParseIntError`. Muốn lấy `u32` ra, bạn **phải** làm một trong ba việc:
+
+- Xử lý cả hai trường hợp bằng `match` hoặc `if let`.
+- Đẩy lỗi lên cho người gọi mình bằng toán tử `?`.
+- Gọi `.unwrap()` hoặc `.expect("...")` — tuyên bố công khai rằng "tôi chấp nhận chương trình dừng lại nếu có lỗi ở đây".
+
+Không có lựa chọn thứ tư là "quên". Ngoài ra, `Result` được đánh dấu `#[must_use]`: nếu bạn gọi một hàm trả về `Result` và không dùng kết quả, trình biên dịch sẽ cảnh báo. Đó chính là những cảnh báo mà agent của Vy nhận được.
+
 {{bin:chapter-07/xu_ly_loi}}
 
 {{out:chapter-07/xu_ly_loi}}
 
-- `expr?` nghĩa là: nếu `Ok(v)` thì lấy `v`; nếu `Err(e)` thì `return Err(From::from(e))` ngay. Phần `From::from` là chìa khóa: lỗi được **tự chuyển đổi** sang kiểu lỗi của hàm hiện tại.
-- `ok_or(...)` biến `Option` thành `Result`; `map_err` đổi kiểu lỗi và **thêm ngữ cảnh** (lỗi ở khóa nào).
-- Trong closure `find_map`, `?` hoạt động trên `Option` — cùng cơ chế, khác kiểu.
-- `LoiCauHinh` là enum: người gọi `match` được từng loại lỗi để xử lý khác nhau. Cài `Display` để in cho người, cài `std::error::Error` để hòa nhập hệ sinh thái.
-- `main` trả `Result<(), Box<dyn Error>>`: lỗi bất kỳ được đóng hộp; nếu `main` trả `Err`, chương trình in lỗi và thoát với mã khác 0.
+Ví dụ này đọc cấu hình từ một đoạn văn bản dạng `khoa=gia_tri`. Hãy đi qua từng phần.
 
-### 2. `panic!` dành cho bug
+**Kiểu lỗi riêng.** `LoiCauHinh` là một enum với ba loại lỗi: thiếu khóa, giá trị không phải số, và giá trị nằm ngoài khoảng cho phép. Mỗi loại mang đúng thông tin cần thiết để hiểu lỗi — tên khóa, lỗi gốc từ việc phân tích số, giá trị vi phạm. Vì là enum, người gọi có thể `match` từng loại để xử lý khác nhau: thiếu khóa thì dùng giá trị mặc định, sai số thì báo người dùng sửa file.
+
+Để kiểu lỗi hòa nhập với hệ sinh thái Rust, ta cài đặt hai trait. `Display` quy định cách lỗi được in ra cho *con người* đọc. `std::error::Error` đánh dấu đây là một kiểu lỗi, cho phép nó được dùng ở mọi nơi chấp nhận "một lỗi bất kỳ".
+
+**Toán tử `?`.** Trong hàm `doc_cau_hinh`, dòng `let luong = doc_so(van_ban, "luong")?;` làm hai việc: nếu `doc_so` trả về `Ok(v)`, nó lấy `v` ra và gán cho `luong`; nếu trả về `Err(e)`, nó **thoát khỏi hàm ngay lập tức** và trả về `Err(e)` cho người gọi.
+
+Chính xác hơn, `expr?` tương đương với:
+
+```rust
+match expr {
+    Ok(v) => v,
+    Err(e) => return Err(From::from(e)),
+}
+```
+
+Phần `From::from(e)` là chìa khóa: lỗi được **tự động chuyển đổi** sang kiểu lỗi của hàm hiện tại, nếu có một cài đặt `From` phù hợp. Đó là lý do trong `main` — hàm trả về `Result<(), Box<dyn Error>>` — ta có thể dùng `?` trên một `Result<CauHinh, LoiCauHinh>`: thư viện chuẩn có sẵn cài đặt chuyển bất kỳ kiểu nào implement `Error` thành `Box<dyn Error>`.
+
+So với Go, nơi mỗi lời gọi hàm có thể lỗi cần ba dòng `if err != nil { return err }`, toán tử `?` gói tất cả vào một ký tự — nhưng vẫn *hiển thị* trong code. Người đọc thấy `?` và biết ngay: "chỗ này có thể thoát sớm vì lỗi".
+
+**Chuyển đổi giữa `Option` và `Result`.** Hàm `doc_so` dùng `find_map` để tìm dòng có khóa cần thiết. Kết quả là một `Option` — có thể không tìm thấy. `.ok_or(LoiCauHinh::ThieuKhoa(khoa))` biến `Option` thành `Result`: `Some(v)` thành `Ok(v)`, `None` thành `Err(...)` với lỗi bạn chỉ định. Sau đó `?` đẩy lỗi lên nếu có.
+
+**Thêm ngữ cảnh cho lỗi.** `.map_err(|e| LoiCauHinh::SaiSo { khoa, nguon: e })` biến `ParseIntError` thành lỗi của chúng ta, và quan trọng hơn, gắn thêm *tên khóa* bị lỗi. Một lỗi "invalid digit found in string" không cho bạn biết gì; một lỗi "'luong' khong phai so: invalid digit found in string" chỉ ngay chỗ cần sửa. Đừng bao giờ để lỗi mất ngữ cảnh trên đường đi lên.
+
+**`?` trên `Option`.** Trong closure của `find_map`, `l.strip_prefix(khoa)?` dùng `?` trên một `Option`: nếu `None`, closure trả về `None` ngay. Cùng một toán tử, hoạt động trên cả hai kiểu.
+
+**`main` trả về `Result`.** Nếu `main` trả về `Err`, Rust in lỗi ra stderr và thoát với mã khác 0 — đúng hành vi mà các script shell và hệ thống CI mong đợi.
+
+### 2. `panic!` dành cho bug, không dành cho người dùng
 
 {{bin:chapter-07/panic_demo}}
 
 {{out:chapter-07/panic_demo}}
 
-`panic!` (và `assert!`, `unwrap`, `expect`, chỉ số vượt biên) dừng luồng hiện tại, chạy destructor trên đường "tháo" stack (unwinding), in thông báo và vị trí. Dùng khi **bất biến của chương trình bị vi phạm** — tức là có bug — không phải khi người dùng nhập sai.
+`panic!` — và những thứ gây panic như `assert!`, `unwrap()`, `expect()`, truy cập chỉ số vượt biên — dừng luồng hiện tại. Trên đường thoát, Rust "tháo" stack (*unwinding*) và chạy destructor của mọi giá trị đang sống, để file được đóng và khóa được nhả. Sau đó nó in thông báo cùng vị trí chính xác trong mã nguồn, và chương trình thoát với mã 101.
 
-Quy tắc thực dụng:
-- Thư viện: hầu như luôn trả `Result`. Panic chỉ khi người gọi vi phạm hợp đồng đã ghi trong tài liệu (như `chia_deu` với `so_nguoi = 0`).
-- Ứng dụng: `expect("lý do")` chấp nhận được ở chỗ thất bại nghĩa là cấu hình triển khai sai (ví dụ thiếu biến môi trường bắt buộc khi khởi động).
-- Test và ví dụ: `unwrap` thoải mái.
-- `v.get(i)` trả `Option`, `v[i]` panic khi vượt biên — chọn theo việc chỉ số có đến từ dữ liệu không tin cậy hay không.
+Panic dành cho tình huống **bất biến của chương trình bị vi phạm** — nói cách khác, khi có *bug*. Nó không dành cho những lỗi có thể dự đoán được như người dùng nhập sai hay mạng mất kết nối.
 
-`[profile.release] panic = "abort"` bỏ unwinding: binary nhỏ hơn, panic dừng cả tiến trình ngay. Hay dùng cho firmware và WebAssembly.
+Làm sao phân biệt? Hãy tự hỏi: *"nếu điều này xảy ra, ai phải sửa?"* Nếu câu trả lời là "người dùng phải nhập lại" hoặc "hệ thống phải thử lại", đó là lỗi phục hồi được — dùng `Result`. Nếu câu trả lời là "lập trình viên phải sửa code", đó là bug — `panic!` là hợp lý.
+
+Một vài quy tắc thực dụng:
+
+- **Thư viện** gần như luôn trả `Result`. Chỉ panic khi người gọi vi phạm một hợp đồng đã ghi rõ trong tài liệu, như hàm `chia_deu` nhận `so_nguoi = 0` trong ví dụ.
+- **Ứng dụng** có thể dùng `expect("lý do")` ở những chỗ mà thất bại có nghĩa là triển khai sai — ví dụ, thiếu biến môi trường bắt buộc lúc khởi động. Dừng ngay với thông báo rõ ràng tốt hơn là chạy tiếp với cấu hình sai.
+- **Test và ví dụ** có thể dùng `unwrap()` thoải mái.
+- **`v.get(i)` hay `v[i]`?** `get` trả về `Option`, còn `[]` panic khi vượt biên. Nếu chỉ số đến từ dữ liệu không tin cậy (gói tin mạng, input người dùng), dùng `get`. Nếu chỉ số đã được kiểm tra hoặc do chính logic của bạn tạo ra, `[]` gọn hơn và panic là đúng nếu có bug.
+
+Trong `Cargo.toml`, bạn có thể thêm `[profile.release] panic = "abort"` để bỏ cơ chế unwinding: khi panic, cả tiến trình dừng ngay lập tức. Binary nhỏ hơn và đơn giản hơn. Cấu hình này phổ biến với firmware và WebAssembly (chương 22).
 
 ### 3. Kiểu never `!` (Rust 1.100)
 
@@ -54,37 +108,64 @@ Quy tắc thực dụng:
 
 {{out:chapter-07/never_type}}
 
-`!` là kiểu của biểu thức **không bao giờ trả về**: `panic!()`, `loop {}` không `break`, `std::process::exit`, `return`, `continue`. Vì không có giá trị nào thuộc kiểu `!`, nó *ép được về mọi kiểu* — đó là lý do nhánh `Err(_) => tu_choi(...)` hợp lệ trong một `match` trả `u32`.
+Có những biểu thức **không bao giờ trả về giá trị**: `panic!()`, một `loop {}` không có `break`, `std::process::exit()`, và cả `return`, `break`, `continue`. Rust gán cho chúng một kiểu đặc biệt: kiểu never, viết là `!`.
 
-Từ Rust 1.100, `!` được dùng như kiểu thường ở mọi chỗ:
-- `Result<T, !>` nói "thao tác này không thể lỗi" — và `let Ok(tu) = tach_tu(...);` không cần `else`, vì trình biên dịch biết `Err(!)` không thể tồn tại.
-- `std::convert::Infallible` giờ là **bí danh** của `!`. Code cũ dùng `Infallible` tiếp tục chạy.
-- Lưu ý tương thích: với edition 2015/2018/2021, cơ chế "fallback" của kiểu never đổi từ `()` sang `!`; một số code hiếm gặp dựa vào hành vi cũ có thể cần sửa.
+Vì không tồn tại giá trị nào có kiểu `!`, một biểu thức kiểu `!` có thể được coi là thuộc *bất kỳ kiểu nào* — giống như một lời hứa không bao giờ phải thực hiện. Đó là lý do trong ví dụ, nhánh `Err(_) => tu_choi("...")` hợp lệ bên trong một `match` mà các nhánh khác trả về `u32`: hàm `tu_choi` có kiểu trả về `!`, nên nó "khớp" với `u32`.
+
+Kiểu `!` đã tồn tại trong Rust từ trước 1.0, nhưng chỉ được dùng ở vị trí kiểu trả về của hàm. Việc cho phép dùng nó như một kiểu thông thường ở *mọi* chỗ — tính năng có tên `never_type` — đã nằm trên nightly gần mười năm, vì những vấn đề tương thích tinh tế. **Rust 1.100** cuối cùng đã ổn định nó, và điều này mở ra vài khả năng mới:
+
+- **`Result<T, !>` nghĩa là "thao tác này không thể lỗi".** Hàm `tach_tu` trong ví dụ trả về `Result<Vec<&str>, !>`. Nhờ vậy, `let Ok(tu) = tach_tu(...);` không cần nhánh `else` — trình biên dịch biết `Err(!)` không thể tồn tại, nên pattern `Ok(tu)` luôn khớp. Điều này hữu ích khi bạn cài đặt một trait yêu cầu trả về `Result` (ví dụ `TryFrom`), nhưng cài đặt cụ thể của bạn không bao giờ thất bại.
+- **`std::convert::Infallible` giờ là bí danh của `!`.** Trước 1.100, thư viện chuẩn định nghĩa `Infallible` như một enum rỗng để làm việc thay cho `!`. Giờ nó chỉ là một tên khác của `!`, và code cũ dùng `Infallible` tiếp tục chạy bình thường.
+- **Lưu ý tương thích.** Với code ở edition 2015, 2018 và 2021, một cơ chế suy luận kiểu nội bộ gọi là "never type fallback" đổi từ `()` sang `!`. Một số đoạn code hiếm gặp dựa vào hành vi cũ có thể cần chỉnh sửa nhỏ. Nhóm phát triển Rust đã cảnh báo trước nhiều phiên bản qua lint, nên phần lớn dự án không bị ảnh hưởng.
 
 ### 4. Thư viện lỗi phổ biến
-- **`thiserror`** (cho thư viện): `#[derive(Error)]` sinh `Display`, `Error`, `From` từ khai báo enum — đỡ viết tay như ví dụ trên.
-- **`anyhow`** (cho ứng dụng): `anyhow::Result<T>` chứa lỗi bất kỳ kèm chuỗi ngữ cảnh `.context("đọc file cấu hình")`, in đẹp cả chuỗi nguyên nhân.
 
-Quy tắc: thư viện dùng enum lỗi cụ thể (người gọi cần phân biệt), ứng dụng dùng `anyhow` (người cuối chỉ cần đọc).
+Viết tay `Display` và `Error` cho mỗi kiểu lỗi như trong ví dụ là cách tốt để hiểu cơ chế, nhưng trong thực tế, cộng đồng Rust dùng hai crate gần như là tiêu chuẩn:
 
-## Góc chuyên sâu: chi phí của Result
-`Result<u32, LoiCauHinh>` là một enum bình thường, trả về qua thanh ghi/stack như mọi giá trị — không có bảng exception, không có stack unwinding cho đường lỗi. Đường lỗi và đường đúng tốn ngang nhau, dự đoán được. Ngược lại, C++ exception "miễn phí khi không ném" nhưng rất đắt khi ném, và làm khó phân tích luồng điều khiển. Đó là lý do nhiều codebase C++ lớn (Google, game engine, firmware) cấm exception — Rust không có vấn đề này.
+- **`thiserror`** — cho **thư viện**. Bạn khai báo enum lỗi, đánh dấu thông điệp cho từng biến thể bằng thuộc tính, và `#[derive(Error)]` sinh ra mọi thứ:
 
-Để `Result` không phình to, giữ kiểu lỗi nhỏ: nếu enum lỗi chứa dữ liệu lớn, đóng hộp nó (`Box<LoiChiTiet>`). Clippy có lint `result_large_err` nhắc việc này.
+  ```rust
+  #[derive(Debug, thiserror::Error)]
+  enum LoiCauHinh {
+      #[error("thieu khoa '{0}'")]
+      ThieuKhoa(&'static str),
+      #[error("'{khoa}' khong phai so")]
+      SaiSo { khoa: &'static str, #[source] nguon: ParseIntError },
+  }
+  ```
+
+- **`anyhow`** — cho **ứng dụng**. `anyhow::Result<T>` chứa một lỗi bất kỳ, và `.context("đọc file cấu hình")` gắn thêm ngữ cảnh ở mỗi tầng. Khi in ra, bạn thấy cả chuỗi nguyên nhân: "không khởi động được dịch vụ → đọc file cấu hình → không tìm thấy file /etc/app.toml".
+
+Quy tắc chung: **thư viện dùng enum lỗi cụ thể** (vì người gọi cần phân biệt từng loại lỗi để xử lý), **ứng dụng dùng `anyhow`** (vì ở tầng cao nhất, người cuối chỉ cần đọc hiểu lỗi). Thư viện thẻ của nhóm Minh dùng `thiserror`; dịch vụ gọi nó dùng `anyhow`.
+
+## Góc chuyên sâu: chi phí của `Result`
+
+`Result<u32, LoiCauHinh>` chỉ là một enum bình thường. Nó được trả về qua thanh ghi hoặc stack như mọi giá trị khác. Không có bảng exception, không có cơ chế tháo stack cho đường lỗi. Đường thành công và đường lỗi tốn chi phí gần như ngang nhau, và hoàn toàn dự đoán được.
+
+So sánh với exception trong C++ hay Java: chúng được thiết kế "miễn phí khi không ném", nhưng *rất đắt* khi ném — phải tìm kiếm trong bảng, tháo từng khung stack. Exception cũng làm luồng điều khiển trở nên vô hình: bất kỳ lời gọi hàm nào cũng có thể nhảy ra khỏi hàm hiện tại. Đó là lý do nhiều codebase C++ lớn — Google, nhiều game engine, phần lớn firmware — cấm hoàn toàn exception. Rust không gặp vấn đề này.
+
+Có một điểm cần lưu ý: vì `Result<T, E>` phải đủ lớn để chứa cả `T` lẫn `E`, một kiểu lỗi lớn sẽ làm mọi lời gọi hàm đều phải sao chép nhiều byte hơn, kể cả khi thành công. Hãy giữ kiểu lỗi nhỏ gọn; nếu cần mang nhiều thông tin, đóng hộp nó (`Box<LoiChiTiet>`). Clippy có lint `result_large_err` để nhắc bạn.
 
 ## Lỗi thường gặp
-- `unwrap()` khắp nơi trong code production → dùng `?` và chỉ `expect` ở ranh giới có lý do rõ ràng.
-- Dùng `?` trong hàm trả `()` → lỗi `E0277`. Đổi kiểu trả về thành `Result`.
-- Nuốt lỗi bằng `let _ = ghi_file();` → mất dấu vết. Ít nhất hãy log.
-- Mất ngữ cảnh: trả nguyên `io::Error` "No such file" mà không nói file nào → dùng `map_err`/`context`.
+
+- **`unwrap()` khắp nơi trong code production.** Dùng `?` để đẩy lỗi lên, và chỉ dùng `expect("lý do cụ thể")` ở những ranh giới có lý do rõ ràng. Đây là dấu hiệu phổ biến thứ hai của code Rust do AI viết, sau `.clone()`.
+- **Dùng `?` trong hàm trả về `()`.** Lỗi `E0277`. Đổi kiểu trả về thành `Result<(), ...>`.
+- **Nuốt lỗi bằng `let _ = ghi_log();`.** Mất dấu vết hoàn toàn. Nếu thật sự không thể xử lý, ít nhất hãy ghi log lỗi.
+- **Mất ngữ cảnh.** Trả nguyên `io::Error` "No such file or directory" mà không nói file nào. Dùng `map_err` hoặc `.context(...)`.
+- **Dùng `panic!` cho lỗi người dùng.** Một dịch vụ web panic vì người dùng gửi JSON sai là một lỗ hổng từ chối dịch vụ.
 
 ## Bài tập
-1. Viết lại `LoiCauHinh` bằng crate `thiserror`; so sánh số dòng.
-2. Viết hàm đọc file `cau_hinh.txt`, trả `anyhow::Result<CauHinh>` với `.context(...)` ở mỗi bước; cố tình làm hỏng file để xem chuỗi lỗi.
+
+1. Viết lại `LoiCauHinh` bằng crate `thiserror`. So sánh số dòng với bản viết tay.
+2. Viết hàm đọc file `cau_hinh.txt`, trả về `anyhow::Result<CauHinh>`, với `.context(...)` ở mỗi bước. Cố tình làm hỏng file theo ba cách khác nhau và xem chuỗi lỗi được in ra.
 3. Viết `fn chuan_hoa(s: &str) -> Result<String, !>` và gọi nó mà không có nhánh `Err`.
-4. Thêm `panic = "abort"` vào profile release, chạy `panic_demo` và so sánh output, mã thoát.
+4. Thêm `panic = "abort"` vào profile release, chạy lại `panic_demo`. So sánh output và mã thoát.
+5. Lấy một hàm Go (hoặc C) có nhiều chỗ kiểm tra lỗi từ dự án của bạn, viết lại bằng Rust với `?` và kiểu lỗi riêng. Bạn có phát hiện chỗ nào bản gốc quên kiểm tra không?
 
 ## Tóm tắt
-- `Result` cho lỗi phục hồi được, `panic!` cho bug. Lỗi nằm trong kiểu, không thể vô tình bỏ qua.
-- `?` đẩy lỗi lên và tự chuyển đổi qua `From`.
-- Kiểu never `!` (1.100) diễn đạt "không bao giờ trả về" và "không thể lỗi"; `Infallible` là bí danh của nó.
+
+- `Result` dành cho lỗi phục hồi được, `panic!` dành cho bug. Lỗi nằm ngay trong kiểu trả về, và `#[must_use]` đảm bảo bạn không thể vô tình bỏ qua.
+- Toán tử `?` đẩy lỗi lên và tự chuyển đổi kiểu lỗi qua `From`. `map_err` và `context` giữ lại ngữ cảnh.
+- Thư viện dùng enum lỗi cụ thể (`thiserror`); ứng dụng dùng `anyhow`.
+- Kiểu never `!`, ổn định ở Rust 1.100, diễn đạt "không bao giờ trả về" và "không thể lỗi"; `Infallible` giờ là bí danh của nó.
+- `Result` không có chi phí ẩn: đường lỗi và đường thành công tốn ngang nhau.

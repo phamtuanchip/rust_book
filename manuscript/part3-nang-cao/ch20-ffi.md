@@ -8,13 +8,23 @@ code: code/chapter-20
 # Chương 20. FFI: Rust nói chuyện với C (và mọi ngôn ngữ khác)
 
 ## Mục tiêu
-- Gọi hàm C từ Rust; truyền callback Rust cho C.
-- Xuất hàm Rust theo C ABI để C/C++/Python/Node/Go gọi được.
-- Làm việc với chuỗi C (`CString`, `CStr`, literal `c"..."`), hàm `safe` trong khối extern, hàm C-variadic viết bằng Rust (**Rust 1.99**).
-- Biết các công cụ: `bindgen`, `cbindgen`, `cxx`, PyO3, napi-rs.
 
-## Câu chuyện
-Gần như không tổ chức nào viết lại toàn bộ hệ thống sang Rust trong một lần. Firefox đưa từng thành phần Rust vào codebase C++ khổng lồ (bộ máy CSS Stylo, mã hóa ký tự `encoding_rs`); Android thêm Rust cho code mới bên cạnh hàng triệu dòng C/C++; Python có Ruff, Polars, pydantic-core viết bằng Rust nhưng người dùng chỉ `pip install`. Tất cả nhờ một điều: **Rust nói được C ABI** — "ngôn ngữ chung" ở cấp nhị phân mà mọi ngôn ngữ đều hiểu.
+Không tổ chức nào viết lại toàn bộ hệ thống sang Rust trong một đêm. Con đường thực tế luôn là *chuyển dần*: thay từng thành phần một, trong khi phần còn lại — viết bằng C, C++, Go, Java, Python — vẫn tiếp tục chạy. Điều đó chỉ khả thi nếu Rust nói chuyện được với các ngôn ngữ khác. Chương này dạy bạn cách. Đọc xong, bạn sẽ:
+
+- gọi hàm C từ Rust, và truyền callback Rust cho C;
+- xuất hàm Rust theo C ABI để C, C++, Python, Node.js hay Go gọi được;
+- làm việc với chuỗi C (`CString`, `CStr`, literal `c"..."`), hàm `safe` trong khối extern, và hàm C-variadic viết bằng Rust — tính năng mới của **Rust 1.99**;
+- biết bộ công cụ cầu nối: `bindgen`, `cbindgen`, `cxx`, PyO3, napi-rs, UniFFI.
+
+## Câu chuyện: thay động cơ khi máy bay đang bay
+
+Thư viện thẻ bằng C được gọi bởi bảy dịch vụ khác nhau: ba dịch vụ Go qua cgo, hai dịch vụ Java qua JNI, một công cụ Python qua ctypes, và chính dịch vụ C cũ. Nếu việc chuyển sang Rust đòi hỏi sửa cả bảy dịch vụ, dự án sẽ không bao giờ được duyệt.
+
+Kế hoạch của chị Lan là: thư viện Rust mới sẽ **xuất ra đúng giao diện C** của thư viện cũ — cùng tên hàm, cùng chữ ký, cùng mã lỗi. Với bảy dịch vụ kia, không có gì thay đổi; họ chỉ liên kết với một file `.so` khác. Trong một tháng, cả hai thư viện chạy song song: mỗi gói tin được gửi tới cả hai, và kết quả được so sánh. Khi đủ tin tưởng, công tắc được bật, và bản C được gỡ bỏ.
+
+Ở chiều ngược lại, dịch vụ trạng thái mới bằng Rust phải gọi thư viện C do nhà cung cấp module mã hóa phần cứng (HSM) cung cấp — một file `.so` đóng, chỉ có header `.h`, không có mã nguồn.
+
+Cả hai chiều đều đi qua cùng một cánh cửa: **C ABI** — "ngôn ngữ chung" ở cấp nhị phân mà gần như mọi ngôn ngữ lập trình đều hiểu. Đây cũng chính là cánh cửa mà Firefox dùng để đưa bộ máy CSS Stylo viết bằng Rust vào giữa hàng triệu dòng C++, mà Android dùng để thêm Rust bên cạnh C và C++, và mà các công cụ như Ruff, Polars hay pydantic-core dùng để xuất hiện trong thế giới Python dưới dạng một lệnh `pip install` đơn giản.
 
 ## Kiến thức
 
@@ -24,60 +34,127 @@ Gần như không tổ chức nào viết lại toàn bộ hệ thống sang Rus
 
 {{out:chapter-20/ffi_c}}
 
+Ví dụ gọi bốn hàm từ thư viện C chuẩn — `strlen`, `atoi`, `abs`, `qsort` — truyền một callback viết bằng Rust cho `qsort`, định nghĩa một hàm variadic bằng Rust, và chuyển đổi chuỗi giữa hai thế giới.
+
 ### 2. Gọi C từ Rust
-- Khai báo trong `unsafe extern "C" { ... }` (edition 2024 bắt buộc từ khóa `unsafe` trước `extern`: bạn đang *hứa* chữ ký khai báo khớp với hàm thật).
-- Mặc định mọi hàm trong khối là `unsafe` để gọi. Hàm không có điều kiện an toàn nào (như `abs`) có thể đánh dấu `safe fn` (từ 1.82) → gọi như hàm thường.
-- Kiểu C: dùng `std::ffi::{c_int, c_char, c_void, ...}` thay vì đoán `i32`; struct dùng `#[repr(C)]` để có bố cục giống C.
-- Linker: hàm C chuẩn (`strlen`, `qsort`, `atoi`) đã có trong thư viện C của hệ thống. Thư viện khác thì dùng `#[link(name = "...")]` hoặc `build.rs` + crate `cc` để biên dịch file `.c` cùng dự án.
 
-### 3. Callback và panic
-`so_sanh_giam` là `unsafe extern "C" fn` — địa chỉ của nó được truyền cho `qsort` (code C) và C gọi ngược vào Rust. Quy tắc: **panic không được vượt qua biên FFI** với ABI `"C"` (Rust sẽ abort). Nếu callback có thể panic, bọc bằng `std::panic::catch_unwind` và trả mã lỗi; hoặc dùng ABI `"C-unwind"` khi cả hai phía hỗ trợ unwinding.
+Để gọi một hàm C, bạn khai báo chữ ký của nó trong một khối `extern`:
 
-### 4. Chuỗi
+```rust
+unsafe extern "C" {
+    fn strlen(s: *const c_char) -> usize;
+    safe fn abs(x: c_int) -> c_int;
+}
+```
+
+**Vì sao `unsafe extern`?** Edition 2024 bắt buộc từ khóa `unsafe` trước `extern`. Lý do: khi viết khối này, bạn đang *hứa* với trình biên dịch rằng chữ ký bạn khai báo khớp chính xác với hàm thật. Trình biên dịch không thể kiểm tra điều đó — nó chưa bao giờ thấy mã nguồn C. Nếu bạn khai báo sai, ví dụ hàm C nhận `long` mà bạn khai báo `i32`, kết quả là hành vi không xác định âm thầm.
+
+**Hàm `safe`.** Mặc định, mọi hàm trong khối extern đều là `unsafe` để gọi, vì chúng có thể có điều kiện tiên quyết mà Rust không biết. `strlen` chẳng hạn yêu cầu con trỏ phải trỏ tới một chuỗi kết thúc bằng `\0` — truyền con trỏ sai là đọc lung tung trong bộ nhớ. Nhưng `abs` nhận một số nguyên và trả về một số nguyên; không có cách nào gọi nó sai. Từ Rust 1.82, bạn có thể đánh dấu những hàm như vậy là `safe fn`, và gọi chúng như hàm Rust bình thường, không cần khối `unsafe`. Output cho thấy dòng `abs(-7) = 7` được gọi trực tiếp.
+
+**Kiểu dữ liệu C.** Đừng đoán `int` là `i32`. Dùng các kiểu trong `std::ffi` — `c_int`, `c_long`, `c_char`, `c_void` — chúng tự khớp với kích thước của nền tảng đích. Struct truyền qua FFI phải có `#[repr(C)]` để Rust bố trí các trường theo đúng quy tắc của C; bố cục mặc định của Rust có thể sắp xếp lại các trường để tiết kiệm bộ nhớ.
+
+**Liên kết.** Các hàm C chuẩn như `strlen` hay `qsort` đã có sẵn trong thư viện C của hệ thống. Với thư viện khác — như thư viện HSM của nhà cung cấp — dùng thuộc tính `#[link(name = "hsm")]`, hoặc một script `build.rs` để chỉ cho Cargo nơi tìm file `.so`. Nếu bạn có mã nguồn C và muốn biên dịch nó cùng dự án Rust, crate `cc` trong `build.rs` làm việc đó chỉ với vài dòng.
+
+### 3. Callback và quy tắc về panic
+
+`qsort` của C nhận một con trỏ hàm để so sánh hai phần tử. Trong ví dụ, ta truyền `so_sanh_giam` — một hàm Rust được khai báo `unsafe extern "C" fn` để có cùng quy ước gọi với C. Code C sẽ gọi ngược vào Rust mỗi khi cần so sánh. Mảng được sắp xếp giảm dần như mong đợi.
+
+Có một quy tắc quan trọng: **panic không được vượt qua biên FFI**. Nếu hàm Rust được C gọi mà panic, và quá trình "tháo stack" cố đi xuyên qua các khung stack của C — vốn không biết gì về cơ chế đó — kết quả là thảm họa. Từ Rust 1.81, với ABI `"C"`, một panic chạm tới biên FFI sẽ làm chương trình **abort** ngay lập tức — an toàn hơn UB, nhưng vẫn là dừng cả tiến trình.
+
+Nếu callback của bạn có thể panic, hãy bọc phần thân bằng `std::panic::catch_unwind` và chuyển panic thành mã lỗi trả về cho C. Nếu cả hai phía đều hỗ trợ unwinding (ví dụ C++ với exception), có ABI `"C-unwind"` cho phép panic đi qua một cách có kiểm soát.
+
+### 4. Chuỗi: hai thế giới khác nhau
+
 | Rust | C | Chuyển đổi |
 |---|---|---|
-| `String` / `&str` (UTF-8, có độ dài, không có `\0`) | `char*` kết thúc `\0` | `CString::new(s)?` (lỗi nếu `s` chứa `\0`) → `.as_ptr()` |
+| `String` / `&str` (UTF-8, có độ dài, không có `\0`) | `char*` kết thúc bằng `\0` | `CString::new(s)?` (lỗi nếu `s` chứa `\0`) → `.as_ptr()` |
 | `&CStr` | `const char*` mượn | `CStr::from_ptr(p)` (unsafe) → `.to_str()?` |
-| `c"..."` (literal, 1.77) | hằng chuỗi | kiểu `&'static CStr` |
+| `c"..."` (literal, từ 1.77) | hằng chuỗi | kiểu `&'static CStr` |
 
-Bẫy kinh điển: `CString::new(s).unwrap().as_ptr()` trong cùng một biểu thức — `CString` tạm bị drop ngay cuối câu lệnh, con trỏ treo. Giữ `CString` trong biến.
+Chuỗi của Rust và C khác nhau ở hai điểm căn bản. Chuỗi Rust lưu độ dài riêng và có thể chứa byte `\0` ở giữa; chuỗi C không lưu độ dài mà dùng `\0` để đánh dấu kết thúc. Chuỗi Rust luôn là UTF-8 hợp lệ; chuỗi C chỉ là một dãy byte.
 
-### 5. Xuất hàm Rust cho C
+`CString` là chuỗi do Rust sở hữu, có `\0` ở cuối, sẵn sàng để truyền cho C. `CString::new` trả về lỗi nếu chuỗi Rust chứa `\0` ở giữa — vì C sẽ hiểu nhầm đó là điểm kết thúc. `CStr` là chuỗi C *mượn*, thường nhận từ một hàm C trả về; `.to_str()` kiểm tra nó có phải UTF-8 hợp lệ không trước khi cho bạn một `&str`.
+
+**Bẫy kinh điển:** viết `CString::new(s).unwrap().as_ptr()` trong cùng một biểu thức rồi truyền con trỏ cho C. `CString` là một giá trị tạm, bị drop ngay ở cuối câu lệnh — con trỏ trỏ vào vùng nhớ đã giải phóng. Clippy có cảnh báo cho mẫu này. Hãy luôn giữ `CString` trong một biến sống đủ lâu.
+
+### 5. Xuất hàm Rust cho C gọi
+
+Chiều ngược lại — để C, Go, Java hay Python gọi Rust — là chìa khóa cho kế hoạch của chị Lan:
+
 ```rust
-#[unsafe(no_mangle)]                 // giữ nguyên tên ký hiệu (edition 2024: attribute "unsafe")
+#[unsafe(no_mangle)]
 pub extern "C" fn tinh_tong(a: i32, b: i32) -> i32 { a + b }
 ```
-Trong `Cargo.toml`: `[lib] crate-type = ["cdylib"]` (thư viện động .so/.dll/.dylib) hoặc `"staticlib"` (.a/.lib). `cbindgen` sinh header `.h` tự động. Chương 25 có ví dụ đầy đủ về API C cho một đối tượng Rust (con trỏ "mờ", hàm tạo/hủy, mã lỗi).
 
-**Hàm C-variadic viết bằng Rust** (**1.99**): `tong_bien_doi(n: usize, mut args: ...)` — C gọi được như `printf`. `args` có kiểu `VaList`; mỗi lần `args.next_arg::<i64>()` lấy một đối số. Trước 1.99, chỉ *khai báo* được hàm variadic của C, không *định nghĩa* được trong Rust — đây là mảnh ghép cuối cho việc thay thế hoàn toàn một thư viện C có API kiểu `log_printf(fmt, ...)`.
+- `extern "C"` yêu cầu hàm dùng quy ước gọi của C.
+- `#[unsafe(no_mangle)]` giữ nguyên tên ký hiệu `tinh_tong` trong file nhị phân. Mặc định, Rust "trộn" (*mangle*) tên hàm thành một chuỗi dài chứa cả đường dẫn module và mã băm, để tránh trùng tên. Edition 2024 yêu cầu viết `unsafe(...)` quanh thuộc tính này, vì hai hàm cùng tên không trộn trong cùng một chương trình sẽ gây ra lỗi liên kết khó hiểu hoặc tệ hơn.
+
+Trong `Cargo.toml`, khai báo `[lib] crate-type = ["cdylib"]` để tạo thư viện động (`.so`, `.dll`, `.dylib`), hoặc `"staticlib"` để tạo thư viện tĩnh (`.a`, `.lib`). Công cụ `cbindgen` đọc mã nguồn Rust và tự động sinh file header `.h` cho phía C. Chương 25 có ví dụ đầy đủ về cách thiết kế một API C cho một đối tượng Rust: con trỏ "mờ", hàm tạo, hàm hủy, và mã lỗi.
+
+**Hàm C-variadic viết bằng Rust — mới ở 1.99.** Nhiều thư viện C có API kiểu `printf`, nhận số lượng đối số thay đổi: `log_printf(const char* fmt, ...)`. Từ lâu Rust đã *gọi* được những hàm như vậy, nhưng không *định nghĩa* được chúng. Từ **Rust 1.99**, bạn có thể viết:
+
+```rust
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tong_bien_doi(n: usize, mut args: ...) -> i64 {
+    let mut tong = 0;
+    for _ in 0..n {
+        tong += unsafe { args.next_arg::<i64>() };
+    }
+    tong
+}
+```
+
+`args` có kiểu `VaList`; mỗi lần gọi `next_arg::<T>()` lấy ra một đối số. Hàm là `unsafe`, vì Rust không thể biết C đã truyền bao nhiêu đối số và kiểu gì — đọc quá số đối số là UB. Đây là mảnh ghép cuối cùng cho phép một thư viện Rust thay thế *hoàn toàn* một thư viện C mà không cần thay đổi bất kỳ chữ ký nào.
 
 ### 6. Công cụ theo ngôn ngữ
+
+Viết khai báo FFI bằng tay dễ sai. Hệ sinh thái Rust có công cụ cho gần như mọi ngôn ngữ:
+
 | Ngôn ngữ | Công cụ | Ví dụ dùng thật |
 |---|---|---|
 | C → Rust | `bindgen` (sinh khai báo từ header) | Bindings cho OpenSSL, SQLite |
-| Rust → C | `cbindgen` (sinh header) | Thư viện Rust dùng trong app C |
+| Rust → C | `cbindgen` (sinh header) | Thư viện Rust dùng trong ứng dụng C |
 | C++ ↔ Rust | `cxx`, `autocxx` | Chromium dùng `cxx` |
-| Python | PyO3 + maturin | Ruff, Polars, pydantic-core, tokenizers (Hugging Face) |
-| Node.js | napi-rs | SWC, Rspack, Biome... |
-| Swift/Kotlin | UniFFI | Firefox mobile (Mozilla) |
-| WebAssembly | wasm-bindgen | (chương 22) |
+| Python | PyO3 + maturin | Ruff, Polars, pydantic-core, tokenizers của Hugging Face |
+| Node.js | napi-rs | SWC, Rspack, Biome |
+| Swift/Kotlin | UniFFI | Các thành phần Rust trong Firefox cho di động |
+| WebAssembly | wasm-bindgen | Chương 22 |
 
-## Góc chuyên sâu: ABI là gì
-ABI (Application Binary Interface) quy định ở cấp máy: tham số truyền qua thanh ghi nào, ai dọn stack, struct bố cục ra sao, tên ký hiệu thế nào. Rust **không có ABI ổn định** cho kiểu Rust (bố cục struct `repr(Rust)` có thể đổi giữa các phiên bản trình biên dịch để tối ưu) — vì vậy hai thư viện Rust động biên dịch bằng hai phiên bản rustc khác nhau không nói chuyện trực tiếp được. Ranh giới giữa các thành phần biên dịch riêng luôn dùng `extern "C"` + `#[repr(C)]`. Đây cũng là lý do hệ sinh thái Rust ưa liên kết tĩnh.
+`bindgen` là công cụ nhóm Minh dùng cho thư viện HSM: nó đọc file header của nhà cung cấp và sinh ra khai báo Rust chính xác, kể cả những kiểu struct phức tạp. Không ai phải đoán `long` là bao nhiêu bit.
+
+**PyO3** đáng được nhắc riêng. Nó cho phép viết module Python bằng Rust với rất ít code kết nối, và `maturin` đóng gói thành wheel cài bằng `pip`. Đây là con đường mà một thế hệ công cụ Python hiệu năng cao đã đi — chương 26 sẽ kể chuyện Ruff và uv. Nhóm phân tích dữ liệu của công ty dùng cách này để gọi chính thư viện thẻ Rust từ notebook Python.
+
+## Góc chuyên sâu: ABI là gì, và vì sao Rust không có ABI ổn định
+
+ABI (*Application Binary Interface*) là hợp đồng ở cấp mã máy giữa hai đoạn code biên dịch riêng: tham số được truyền qua thanh ghi nào, ai dọn dẹp stack sau lời gọi, struct được bố trí trong bộ nhớ ra sao, tên ký hiệu trông thế nào trong file nhị phân.
+
+Rust **không có ABI ổn định** cho các kiểu của chính nó. Bố cục mặc định của struct (`repr(Rust)`) có thể thay đổi giữa các phiên bản trình biên dịch — ví dụ, để sắp xếp lại trường cho gọn hơn. Hệ quả là hai thư viện động viết bằng Rust, biên dịch bằng hai phiên bản `rustc` khác nhau, không thể truyền một `Vec` hay `String` cho nhau một cách an toàn.
+
+Đây là lựa chọn có chủ đích: một ABI ổn định sẽ khóa chặt trình biên dịch, ngăn nó cải thiện bố cục và tối ưu trong tương lai. C++ đã trả giá cho việc này — nhiều cải tiến hiệu năng cho `std::string` hay `std::unordered_map` bị từ chối vì chúng "phá ABI". Hệ quả thực tế của lựa chọn của Rust:
+
+- Ranh giới giữa các thành phần được biên dịch riêng luôn dùng `extern "C"` cùng `#[repr(C)]`.
+- Hệ sinh thái Rust ưa liên kết tĩnh: toàn bộ chương trình được biên dịch cùng một lúc bằng cùng một trình biên dịch.
 
 ## Lỗi thường gặp
-- Khai báo chữ ký sai (`i32` thay cho `c_long` trên nền tảng mà `long` là 64-bit) → UB âm thầm. Dùng `bindgen`.
-- Truyền `&str` cho C → không có `\0` cuối. Dùng `CString`.
-- Giải phóng bộ nhớ Rust bằng `free()` của C (hoặc ngược lại) → phải trả về cho đúng bộ cấp phát đã cấp. Cung cấp hàm `..._free` từ phía Rust.
-- Để panic vượt biên FFI.
+
+- **Khai báo chữ ký sai.** Dùng `i32` cho `long` trên nền tảng mà `long` là 64 bit — UB âm thầm. Dùng `bindgen` thay vì viết tay.
+- **Truyền `&str` cho C.** Không có `\0` ở cuối; C sẽ đọc tràn. Dùng `CString`.
+- **Giải phóng bộ nhớ ở sai phía.** Bộ nhớ do Rust cấp phát phải được Rust giải phóng, và ngược lại. Gọi `free()` của C trên một `Box` của Rust là UB, vì hai bên có thể dùng hai bộ cấp phát khác nhau. Hãy luôn cung cấp một hàm `..._free` từ phía Rust cho mỗi đối tượng trao cho C.
+- **Để panic vượt biên FFI.** Dùng `catch_unwind`.
+- **Giữ `CString` tạm.** Con trỏ treo.
 
 ## Bài tập
-1. Dùng crate `cc` trong `build.rs` để biên dịch một file C chứa `int nhan_doi(int)` và gọi từ Rust.
-2. Biến `chapter-25` thành `cdylib`, viết chương trình C nhỏ gọi `bo_dem_tao/them/huy`.
-3. Viết module Python bằng PyO3 xuất hàm `dem_tu(s: str) -> dict`; so sánh tốc độ với bản Python thuần.
-4. Gọi `getenv` từ libc qua FFI và chuyển kết quả thành `Option<String>`.
+
+1. Dùng crate `cc` trong `build.rs` để biên dịch một file C chứa hàm `int nhan_doi(int x)`, và gọi nó từ Rust.
+2. Biến `chapter-25` thành `cdylib`. Viết một chương trình C nhỏ gọi các hàm `bo_dem_tao`, `bo_dem_them` và `bo_dem_huy`.
+3. Viết một module Python bằng PyO3 xuất hàm `dem_tu(s: str) -> dict`. So sánh tốc độ với một phiên bản Python thuần trên một file văn bản lớn.
+4. Gọi `getenv` từ thư viện C chuẩn qua FFI và chuyển kết quả thành `Option<String>`.
+5. Viết một hàm Rust `extern "C"` có thể panic, gọi nó từ C mà không bọc `catch_unwind`, và quan sát điều gì xảy ra. Rồi sửa lại.
 
 ## Tóm tắt
-- `unsafe extern "C"` để gọi C; `extern "C" fn` + `#[unsafe(no_mangle)]` để C gọi Rust.
-- Chuỗi qua `CString`/`CStr`; không để panic vượt biên; ai cấp phát người đó giải phóng.
-- Rust 1.99 cho phép định nghĩa hàm C-variadic; hệ sinh thái có công cụ cho C++, Python, Node, Swift, Kotlin — nền tảng cho chiến lược chuyển dần sang Rust ở Phần 4.
+
+- `unsafe extern "C"` để gọi C — bạn hứa chữ ký đúng; `safe fn` cho những hàm không có điều kiện tiên quyết.
+- `extern "C" fn` cùng `#[unsafe(no_mangle)]` để C (và mọi ngôn ngữ khác) gọi Rust. Đây là nền tảng của chiến lược "thay từng thành phần" ở Phần 4.
+- Chuỗi đi qua `CString` và `CStr`; panic không được vượt biên FFI; bộ nhớ ai cấp phát thì người đó giải phóng.
+- Rust 1.99 cho phép định nghĩa hàm C-variadic; hệ sinh thái có công cụ cầu nối cho C++, Python, Node.js, Swift và Kotlin.
+- Rust không có ABI ổn định cho kiểu Rust — ranh giới giữa các thành phần biên dịch riêng luôn dùng C ABI.

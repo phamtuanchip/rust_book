@@ -8,80 +8,159 @@ code: code/chapter-05
 # Chương 5. Borrowing, tham chiếu và slice
 
 ## Mục tiêu
-- Dùng `&T` và `&mut T` để cho mượn mà không chuyển quyền sở hữu.
-- Thuộc **quy tắc mượn**: nhiều người đọc *hoặc* một người ghi.
-- Hiểu slice `&[T]`, `&str` — "cửa sổ" nhìn vào dữ liệu người khác sở hữu.
 
-## Câu chuyện: iterator invalidation
-Đoạn C++ sau biên dịch được và là lỗi kinh điển:
+Chương 4 cho bạn một quy tắc mạnh mẽ nhưng hơi cứng nhắc: mỗi giá trị chỉ có một chủ, và truyền giá trị đi là chuyển quyền sở hữu. Nếu chỉ có vậy, viết Rust sẽ rất mệt — mỗi lần muốn một hàm *đọc* dữ liệu, bạn phải chuyển quyền vào rồi nhận lại. Chương này giới thiệu nửa còn lại của hệ thống: **cho mượn**. Đọc xong, bạn sẽ:
+
+- dùng `&T` và `&mut T` để cho mượn mà không chuyển quyền sở hữu;
+- hiểu và thuộc **quy tắc mượn** — nhiều người đọc *hoặc* một người ghi — và vì sao nó loại bỏ cả một họ lỗi kinh điển;
+- dùng slice `&[T]` và `&str` — những "ô cửa sổ" nhìn vào dữ liệu do người khác sở hữu;
+- biết cách làm việc với chuỗi tiếng Việt mà không bị panic vì cắt ngang một ký tự.
+
+## Câu chuyện: tài liệu chung và bảng tính lỗi
+
+Vy kể một chuyện cô gặp ở công ty cũ. Cả nhóm dùng một file Excel chung trên ổ mạng để theo dõi lịch trực. Mỗi người mở file trên máy mình, sửa, rồi lưu. Thỉnh thoảng hai người cùng mở, cùng sửa, và người lưu sau ghi đè lên thay đổi của người lưu trước. Có tuần hai người cùng trực một đêm, có đêm không ai trực.
+
+— Google Docs giải quyết chuyện đó bằng cách đồng bộ liên tục, — Minh nói. — Nhưng có một cách giải quyết cổ điển hơn mà mọi thư viện ở trường đại học đều dùng: *nhiều người được đọc cùng một cuốn sách, nhưng muốn ghi chú vào sách thì phải mượn riêng, và trong lúc đó không ai khác được động vào*.
+
+Đó chính xác là quy tắc mượn của Rust. Và nó giải quyết một lỗi mà lập trình viên C++ nào cũng từng gặp ít nhất một lần:
+
 ```cpp
 std::vector<int> v = {1, 2, 3};
 for (int& x : v) {
-    v.push_back(x * 10);   // push_back có thể cấp phát lại -> x và iterator trỏ vào vùng đã giải phóng
-}
+    v.push_back(x * 10);   // push_back có thể cấp phát lại vùng nhớ
+}                          // -> x và iterator trỏ vào vùng đã bị giải phóng
 ```
-Vấn đề cốt lõi: **vừa có người đọc (iterator), vừa có người ghi (push_back) cùng lúc**. Quy tắc mượn của Rust cấm đúng tình huống này — lúc biên dịch.
+
+Đoạn code này biên dịch bình thường. Khi vector đầy, `push_back` cấp phát một vùng nhớ lớn hơn, chép dữ liệu sang, và giải phóng vùng cũ. Iterator của vòng lặp vẫn trỏ vào vùng cũ. Lỗi này có tên gọi riêng — *iterator invalidation* — và nó đã làm sập không biết bao nhiêu chương trình.
+
+Trong Go, một phiên bản khác của cùng vấn đề xuất hiện khi hai goroutine cùng đọc và ghi một `map`: runtime phát hiện và làm sập chương trình với lỗi `concurrent map read and map write` — nếu may mắn phát hiện được. Minh đã thấy dòng lỗi đó trong log dịch vụ trạng thái giao dịch nhiều hơn một lần.
+
+Vấn đề cốt lõi của cả hai trường hợp là một: **vừa có người đọc, vừa có người ghi, cùng một lúc**. Rust cấm đúng tình huống đó — ngay lúc biên dịch.
 
 ## Kiến thức
 
 ### 1. Tham chiếu
-- `&x` tạo tham chiếu chỉ đọc (*shared reference*), kiểu `&T`.
-- `&mut x` tạo tham chiếu ghi (*mutable/exclusive reference*), kiểu `&mut T`; `x` phải khai báo `mut`.
-- Tham chiếu **luôn hợp lệ**: không có tham chiếu null, không có tham chiếu treo.
+
+Một **tham chiếu** (*reference*) là một cách để truy cập giá trị mà không sở hữu nó. Trong Rust có hai loại:
+
+- `&x` tạo một tham chiếu **chỉ đọc**, có kiểu `&T`. Bạn có thể đọc giá trị qua nó nhưng không sửa được.
+- `&mut x` tạo một tham chiếu **ghi được**, có kiểu `&mut T`. Biến `x` phải được khai báo `mut`.
+
+Hành động tạo tham chiếu được gọi là **mượn** (*borrow*). Khi một hàm nhận tham số kiểu `&String`, ta nói hàm đó "mượn" chuỗi: nó dùng được chuỗi trong thời gian chạy, nhưng khi kết thúc, chuỗi vẫn thuộc về người gọi và không bị giải phóng.
+
+Khác với con trỏ trong C, tham chiếu trong Rust **luôn hợp lệ**. Không có tham chiếu null — nếu một giá trị có thể không tồn tại, bạn dùng `Option<&T>` (chương 6). Không có tham chiếu treo — trình biên dịch đảm bảo tham chiếu không bao giờ sống lâu hơn giá trị nó trỏ tới.
 
 ### 2. Quy tắc mượn
-Tại mỗi thời điểm, với một giá trị, bạn có:
-- **hoặc** bất kỳ số lượng `&T`,
-- **hoặc** đúng một `&mut T`,
 
-và tham chiếu không được sống lâu hơn giá trị gốc.
+Đây là quy tắc quan trọng thứ hai của Rust, sau ba quy tắc ownership. Tại mỗi thời điểm, với một giá trị, bạn có thể có:
 
-Cách nhớ hay hơn: `&T` là **tham chiếu chia sẻ**, `&mut T` là **tham chiếu độc quyền**. "Mutable" thực chất là hệ quả của "độc quyền": vì không ai khác đang nhìn, ghi là an toàn.
+- **hoặc** bất kỳ số lượng tham chiếu chỉ đọc `&T`,
+- **hoặc** đúng một tham chiếu ghi `&mut T`,
+
+nhưng không bao giờ cả hai cùng lúc. Và mọi tham chiếu không được sống lâu hơn giá trị gốc.
+
+Cách gọi chính thức của hai loại tham chiếu này thực ra giúp hiểu rõ hơn: `&T` là **tham chiếu chia sẻ** (*shared reference*), `&mut T` là **tham chiếu độc quyền** (*exclusive reference*). Khả năng ghi chỉ là *hệ quả* của tính độc quyền: vì chắc chắn không có ai khác đang nhìn vào dữ liệu, việc ghi là an toàn. Nhiều lập trình viên Rust có kinh nghiệm nói rằng khi họ chuyển từ cách nghĩ "chỉ đọc / ghi được" sang "chia sẻ / độc quyền", mọi thứ bỗng trở nên rõ ràng.
 
 {{bin:chapter-05/borrowing}}
 
 {{out:chapter-05/borrowing}}
 
-- `r1` và `r2` cùng tồn tại: OK. Sau dòng `println!` chúng không còn được dùng, nên phạm vi mượn **kết thúc sớm** — đây là NLL (*non-lexical lifetimes*): borrow kéo dài tới lần dùng cuối, không phải tới cuối khối `{}`.
-- Vì thế `let w = &mut cau;` ngay sau đó hợp lệ.
-- `"Rust an toàn"` có 12 ký tự nhưng 13 byte vì `à` chiếm 2 byte UTF-8. `len()` đếm byte, `chars().count()` đếm ký tự.
-- Bản Rust của vòng lặp C++ ở trên bị từ chối (`E0502`); cách viết đúng là tính phần cần thêm trước (mượn đọc), rồi mới `extend` (mượn ghi).
+Hãy đi qua từng đoạn.
 
-### 3. Slice
+**Nhiều người đọc cùng lúc.** `r1` và `r2` đều là tham chiếu chia sẻ tới `cau`, và chúng cùng tồn tại — hoàn toàn hợp lệ. Hàm `do_dai` nhận `&str`, đếm số ký tự, và không thay đổi gì.
+
+**Phạm vi mượn kết thúc ở lần dùng cuối.** Sau dòng `println!`, `r1` và `r2` không còn được dùng nữa. Trình biên dịch hiểu rằng phạm vi mượn của chúng đã kết thúc *ở đó*, không phải ở cuối khối `{}`. Tính năng này có tên NLL (*non-lexical lifetimes*), có từ edition 2018, và nó làm cho Rust dễ chịu hơn rất nhiều so với những phiên bản đầu. Nhờ NLL, dòng `let w = &mut cau;` ngay sau đó hợp lệ: không còn ai đang đọc `cau`, nên có thể cho mượn độc quyền.
+
+**Một người ghi.** `w` là tham chiếu độc quyền. Trong lúc `w` còn được dùng, nếu bạn cố tạo thêm một tham chiếu chia sẻ `&cau` rồi dùng nó, trình biên dịch sẽ báo lỗi `E0502`. Sau lần dùng cuối của `w`, `cau` lại tự do và có thể in ra bình thường.
+
+**Byte và ký tự.** Chuỗi `"Rust an toàn"` có 12 ký tự nhưng chiếm 13 byte, vì chữ `à` chiếm 2 byte trong mã hóa UTF-8. `len()` trả về số **byte**; `chars().count()` trả về số **ký tự**. Với tiếng Việt, khác biệt này rất quan trọng, và ta sẽ quay lại ở cuối chương.
+
+**Bản Rust của lỗi iterator invalidation.** Nếu bạn viết `for x in &so { so.push(*x); }`, trình biên dịch từ chối:
+
+```text
+error[E0502]: cannot borrow `so` as mutable because it is also borrowed as immutable
+  |     for x in &so { so.push(*x); }
+  |              ---   ^^^^^^^^^^^ mutable borrow occurs here
+  |              |
+  |              immutable borrow occurs here
+  |              immutable borrow later used here
+```
+
+Vòng lặp đang mượn `so` để đọc; `push` cần mượn `so` để ghi. Hai việc đó không thể xảy ra cùng lúc. Cách viết đúng là chia làm hai bước: trước tiên mượn để đọc và tính ra những phần tử cần thêm (`so.iter().map(...).collect()`); sau khi việc đọc kết thúc, mới mượn để ghi (`so.extend(them)`). Code dài hơn một dòng, nhưng không có cách nào nó làm sập chương trình.
+
+Lúc đầu, bạn sẽ thấy quy tắc này hạn chế. Theo thời gian, bạn sẽ nhận ra nó buộc code của bạn có cấu trúc rõ ràng hơn: tách bạch "giai đoạn đọc" và "giai đoạn ghi". Đó cũng là cấu trúc giúp code dễ hiểu, dễ kiểm thử và dễ chạy song song.
+
+### 3. Slice: cửa sổ nhìn vào dữ liệu
 
 {{bin:chapter-05/slices}}
 
 {{out:chapter-05/slices}}
 
-- Slice là **con trỏ + độ dài** ("fat pointer", 16 byte), trỏ vào một đoạn liên tục của mảng, `Vec`, `String`... Không sao chép dữ liệu.
-- `&str` là slice của chuỗi UTF-8. Chuỗi literal `"abc"` có kiểu `&'static str` — slice trỏ vào vùng dữ liệu của file thực thi.
-- Viết hàm nhận `&str` thay vì `&String`, `&[T]` thay vì `&Vec<T>`: nhận được nhiều loại đầu vào hơn (nhờ *deref coercion*: `&String` tự chuyển thành `&str`).
-- `split_at` chia một slice thành hai slice không chồng lấn — an toàn.
-- `array_windows::<3>()` (**Rust 1.94**) cho cửa sổ trượt dưới dạng `&[T; 3]` — kích thước biết lúc biên dịch nên destructure được `[a, b, c]` và không có kiểm tra biên trong thân vòng lặp.
-- `as_array()` (**Rust 1.93**) chuyển `&[T]` sang `Option<&[T; N]>` nếu độ dài khớp.
-- `trim_prefix`/`trim_suffix` (**Rust 1.100**) bỏ tiền tố/hậu tố nếu có, trả nguyên chuỗi nếu không — khác `strip_prefix` trả `Option`.
+Một **slice** là một tham chiếu tới một đoạn *liên tục* của một dãy dữ liệu — mảng, `Vec`, hay `String`. Về mặt máy, slice là một "con trỏ béo" (*fat pointer*): con trỏ tới phần tử đầu tiên cộng với độ dài, tổng cộng 16 byte trên máy 64 bit. Tạo một slice không sao chép bất kỳ dữ liệu nào.
 
-### 4. Cắt chuỗi theo byte
-`&s[0..3]` cắt theo **chỉ số byte**. Cắt giữa một ký tự nhiều byte → panic. Với tiếng Việt, hãy dùng `char_indices()`, `split_*`, `find` thay vì đoán chỉ số.
+`&[T]` là slice của một dãy phần tử kiểu `T`. `&str` là slice của một chuỗi UTF-8. Một chuỗi literal như `"abc"` có kiểu `&'static str` — một slice trỏ vào vùng dữ liệu nằm sẵn trong file thực thi, sống suốt chương trình.
 
-## Góc chuyên sâu: vì sao quy tắc mượn cho phép tối ưu mạnh hơn C
-Trong C, nếu hàm nhận hai con trỏ `int* a, int* b`, trình biên dịch phải giả định chúng **có thể trỏ cùng chỗ** (aliasing), nên sau mỗi lần ghi `*a` phải đọc lại `*b` từ bộ nhớ. C có từ khóa `restrict` để hứa "không trùng", nhưng hiếm ai dùng và hứa sai là UB.
+**Hàm nên nhận slice.** Hãy so sánh hai chữ ký:
 
-Trong Rust, một `&mut T` **đảm bảo** không có tham chiếu nào khác tới cùng dữ liệu. Rust truyền thông tin `noalias` này xuống LLVM ở mọi nơi, giúp giữ giá trị trong thanh ghi và vector hóa vòng lặp mạnh tay hơn. An toàn và tốc độ ở đây là cùng một tính chất.
+```rust
+fn tong(xs: &Vec<i32>) -> i32 { ... }   // chỉ nhận được Vec
+fn tong(xs: &[i32]) -> i32 { ... }      // nhận được Vec, mảng, một phần của Vec, ...
+```
+
+Phiên bản thứ hai linh hoạt hơn nhiều: trong ví dụ, cùng một hàm `tong` nhận cả mảng nguyên vẹn `&mang` lẫn một đoạn `&mang[1..4]`. Nhờ một cơ chế gọi là *deref coercion*, `&Vec<i32>` tự động chuyển thành `&[i32]`, và `&String` tự động chuyển thành `&str`. Quy tắc thực tế: **trong tham số hàm, dùng `&str` thay cho `&String`, và `&[T]` thay cho `&Vec<T>`**. Clippy sẽ nhắc bạn nếu quên.
+
+**Chia slice an toàn.** `split_at(2)` chia một slice thành hai slice không chồng lấn. Phiên bản `split_at_mut` cho bạn *hai tham chiếu độc quyền* tới hai nửa của cùng một mảng — điều có vẻ vi phạm quy tắc mượn, nhưng thực ra không, vì hai nửa không bao giờ trùng nhau. Đây là cách thư viện chuẩn cho phép những thao tác mà quy tắc mượn đơn giản không diễn đạt được, mà vẫn đảm bảo an toàn.
+
+**Cửa sổ trượt có kích thước cố định.** `array_windows::<3>()` — ổn định từ **Rust 1.94** — duyệt qua từng cửa sổ 3 phần tử liên tiếp, và mỗi cửa sổ có kiểu `&[i32; 3]`: một mảng có kích thước *biết lúc biên dịch*. Nhờ vậy bạn có thể mở nó ra ngay trong vòng lặp bằng pattern `[a, b, c]`, và trình biên dịch không cần chèn kiểm tra biên khi truy cập từng phần tử. Phiên bản cũ hơn, `windows(3)`, trả về `&[i32]` có độ dài chỉ biết lúc chạy.
+
+**Từ slice sang mảng.** `as_array()` — từ **Rust 1.93** — chuyển một `&[T]` thành `Option<&[T; N]>`: trả về `Some` nếu độ dài khớp đúng `N`, `None` nếu không. Hữu ích khi phân tích dữ liệu nhị phân có trường độ dài cố định — như số thẻ, mã ngân hàng.
+
+**Cắt tiền tố, hậu tố.** `trim_prefix` và `trim_suffix` — mới từ **Rust 1.100** — bỏ tiền tố hoặc hậu tố nếu có, và trả về nguyên chuỗi nếu không có. Khác với `strip_prefix` (trả về `Option`, buộc bạn xử lý trường hợp không khớp), chúng phù hợp khi bạn chỉ muốn "làm sạch nếu cần".
+
+### 4. Cắt chuỗi tiếng Việt
+
+`&s[0..3]` cắt chuỗi theo **chỉ số byte**, không phải theo ký tự. Nếu chỉ số rơi vào giữa một ký tự nhiều byte, chương trình panic:
+
+```rust
+let s = "Việt Nam";
+let a = &s[0..2];   // "Vi" — OK, 'V' và 'i' mỗi chữ 1 byte
+let b = &s[0..3];   // panic: byte index 3 is not a char boundary; it is inside 'ệ'
+```
+
+Chữ "ệ" chiếm 3 byte trong UTF-8. Cắt ở byte thứ 3 là cắt ngang chữ đó. Rust chọn panic thay vì trả về một chuỗi UTF-8 không hợp lệ — vì một khi chuỗi không hợp lệ lọt vào hệ thống, nó có thể gây lỗi ở bất kỳ đâu sau đó.
+
+Với văn bản tiếng Việt, đừng bao giờ đoán chỉ số byte. Hãy dùng các phương thức hiểu ký tự: `chars()`, `char_indices()` (cho cả vị trí byte lẫn ký tự), `split_whitespace()`, `split(',')`, `find("Nam")`. Chúng luôn trả về vị trí nằm đúng ranh giới ký tự.
+
+## Góc chuyên sâu: vì sao quy tắc mượn giúp Rust nhanh hơn C
+
+Bạn có thể nghĩ rằng mọi quy tắc an toàn đều phải trả giá bằng hiệu năng. Quy tắc mượn là một ngoại lệ thú vị: nó giúp chương trình **nhanh hơn**.
+
+Trong C, khi một hàm nhận hai con trỏ `int* a, int* b`, trình biên dịch phải giả định rằng chúng **có thể trỏ cùng một chỗ** (hiện tượng *aliasing*). Hệ quả là sau mỗi lần ghi vào `*a`, nó phải đọc lại `*b` từ bộ nhớ thay vì giữ giá trị trong thanh ghi, và nhiều tối ưu như vector hóa bị chặn. C99 có từ khóa `restrict` để lập trình viên hứa "hai con trỏ này không trùng nhau", nhưng hiếm ai dùng, và nếu hứa sai thì đó là hành vi không xác định.
+
+Trong Rust, một `&mut T` **đảm bảo** không có tham chiếu nào khác tới cùng dữ liệu — trình biên dịch đã chứng minh điều đó. Rust truyền thông tin này (thuộc tính `noalias`) xuống LLVM ở *mọi* tham chiếu độc quyền. Thực tế, khi Rust bắt đầu bật `noalias` một cách toàn diện, nhóm phát triển đã phát hiện ra vài lỗi trong chính LLVM — vì chưa có ngôn ngữ nào dùng thông tin này nhiều đến thế.
+
+An toàn và tốc độ, ở đây, là cùng một tính chất nhìn từ hai phía.
 
 ## Lỗi thường gặp
-- `E0502: cannot borrow as mutable because it is also borrowed as immutable` → tách phần đọc và phần ghi; hoặc dùng chỉ số thay vì giữ tham chiếu.
-- `E0499: cannot borrow as mutable more than once` khi muốn sửa hai phần tử của cùng vector → `split_at_mut`, `get_disjoint_mut([i, j])`, hoặc `swap`.
-- Trả về tham chiếu tới biến cục bộ (`fn f() -> &String`) → `E0106`/`E0515`. Trả về giá trị sở hữu (`String`).
-- `&s[..n]` với `n` không nằm ở ranh giới ký tự UTF-8 → panic.
+
+- **`E0502: cannot borrow as mutable because it is also borrowed as immutable`.** Tách phần đọc và phần ghi thành hai bước; hoặc giữ chỉ số thay vì giữ tham chiếu.
+- **`E0499: cannot borrow as mutable more than once`** khi muốn sửa hai phần tử của cùng một vector. Dùng `split_at_mut`, `get_disjoint_mut([i, j])`, hoặc `swap(i, j)`.
+- **Trả về tham chiếu tới biến cục bộ** (`fn tao() -> &String`). Lỗi `E0106` hoặc `E0515`: biến cục bộ bị hủy khi hàm kết thúc, tham chiếu sẽ treo. Hãy trả về giá trị sở hữu (`String`).
+- **Cắt chuỗi `&s[..n]` với `n` không nằm ở ranh giới ký tự.** Panic. Dùng `char_indices()` hoặc các hàm `split`, `find`.
+- **Dùng `&String` và `&Vec<T>` trong tham số hàm.** Không sai, nhưng hạn chế người gọi. Dùng `&str` và `&[T]`.
 
 ## Bài tập
-1. Viết `fn dem_nguyen_am(s: &str) -> usize` đếm nguyên âm tiếng Việt có dấu (gợi ý: so sánh sau khi chuẩn hóa thủ công một bảng ký tự).
-2. Viết `fn hoan_doi_dau_cuoi(v: &mut [i32])` không dùng `swap` (gợi ý: `split_first_mut`, `split_last_mut`).
-3. Dùng `array_windows::<2>()` kiểm tra một slice có tăng dần không.
-4. Viết `fn tu_dai_nhat(s: &str) -> &str` trả về slice của chuỗi gốc.
+
+1. Viết `fn dem_nguyen_am(s: &str) -> usize` đếm nguyên âm tiếng Việt, kể cả có dấu. (Gợi ý: tạo một chuỗi chứa mọi nguyên âm có dấu, rồi dùng `contains` trên từng `char`.)
+2. Viết `fn hoan_doi_dau_cuoi(v: &mut [i32])` mà không dùng `swap`. (Gợi ý: `split_first_mut`, rồi `split_last_mut` trên phần còn lại.)
+3. Dùng `array_windows::<2>()` viết hàm kiểm tra một slice có tăng dần không.
+4. Viết `fn tu_dai_nhat(s: &str) -> &str` trả về một slice của chính chuỗi đầu vào, không cấp phát chuỗi mới.
+5. Thử viết lại đoạn C++ iterator invalidation ở đầu chương bằng Rust theo đúng cách viết C++. Đọc thông báo lỗi và sửa theo hai cách khác nhau.
 
 ## Tóm tắt
-- `&T` chia sẻ, `&mut T` độc quyền: không bao giờ vừa đọc chung vừa ghi.
-- Borrow kéo dài tới lần dùng cuối (NLL).
-- Slice là con trỏ + độ dài, nhìn vào dữ liệu không sở hữu; ưu tiên `&str`, `&[T]` trong tham số hàm.
+
+- Tham chiếu cho phép dùng giá trị mà không lấy quyền sở hữu. Tham chiếu luôn hợp lệ: không null, không treo.
+- `&T` là tham chiếu chia sẻ, `&mut T` là tham chiếu độc quyền. Không bao giờ vừa có người đọc vừa có người ghi cùng lúc — điều này loại bỏ iterator invalidation và data race ngay lúc biên dịch.
+- Phạm vi mượn kéo dài đến lần dùng cuối cùng (NLL), không phải đến cuối khối.
+- Slice là con trỏ cộng độ dài, nhìn vào dữ liệu không sở hữu. Trong tham số hàm, ưu tiên `&str` và `&[T]`.
+- Chuỗi Rust là UTF-8; cắt theo chỉ số byte có thể panic với tiếng Việt. Hãy dùng các phương thức hiểu ký tự.

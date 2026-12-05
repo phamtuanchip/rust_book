@@ -61,12 +61,15 @@ function loadChapters() {
     .map((file) => {
       const { fm, body } = parseFrontMatter(fs.readFileSync(file, 'utf8'));
       const rel = path.relative(SRC, file).replace(/\\/g, '/');
-      const slug = path.basename(file, '.md');
+      // Trang mở đầu mỗi phần đều tên 00-mo-dau.md -> thêm tên thư mục phần để không trùng.
+      const base = path.basename(file, '.md');
+      const slug = fm.intro === 'true' ? `${rel.split('/')[0]}-${base}` : base;
       const heading = (body.match(/^#\s+(.+)$/m) || [])[1] || slug;
       return {
         file, rel, slug, fm, body,
         part: rel.split('/')[0],
-        front: rel.startsWith('00-front-matter/'),
+        front: rel.startsWith('00-front-matter/') || fm.intro === 'true',
+        intro: fm.intro === 'true',
         num: fm.chapter ? Number(fm.chapter) : null,
         title: fm.title || heading,
         href: `${slug}.html`,
@@ -182,7 +185,7 @@ function buildPdf() {
   let body = '';
   let lastPart = null;
   for (const c of chapters) {
-    if (c.part !== lastPart && !c.front) {
+    if (c.part !== lastPart && (!c.front || c.intro)) {
       toc += `<div class="toc-part">${PART_NAMES[c.part] || c.part}</div>`;
       body += `<section class="part-page"><h1>${PART_NAMES[c.part] || c.part}</h1></section>`;
     }
