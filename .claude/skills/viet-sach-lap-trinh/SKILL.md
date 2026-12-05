@@ -12,10 +12,10 @@ description: Viết sách lập trình tiếng Việt (Rust, C, C++, Java, Node,
 ```
 <lang>_book/
 ├── manuscript/00-front-matter/, partN-<ten>/chNN-<slug>.md   # nguồn sách, YAML front-matter
-├── code/chapter-NN/...            # ví dụ CHẠY ĐƯỢC, output thật trong *.runout.txt
+├── code/chapter-NN/...            # ví dụ CHẠY ĐƯỢC, output thật trong out/<ten>.txt (Rust)
 ├── templates/book.css, print.css  # CSS dùng chung HTML + riêng PDF
 ├── tools/build.js                 # node tools/build.js check|html|pdf|all
-├── tools/verify.js                # biên dịch + chạy mọi ví dụ, ghi *.runout.txt
+├── tools/verify.js                # biên dịch + chạy mọi ví dụ, ghi output theo cấu trúc repo
 ├── prompts/system.md, chapter-template.md
 ├── metadata.yaml                  # title, subtitle, author, language: vi, version
 └── .github/workflows/ ci.yml (code), pages.yml (HTML → Pages), release.yml (tag v* → PDF → Release)
@@ -28,9 +28,9 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 **Mục tiêu → Câu chuyện/động lực → Kiến thức (mục đánh số) → Ví dụ chạy được → Góc chuyên sâu (bên dưới lớp trừu tượng: bộ nhớ, chi phí, assembly) → Lỗi thường gặp → Bài tập → Tóm tắt.**
 
 - Mỗi khái niệm: *vì sao cần* → *cách dùng* → *điều gì xảy ra bên dưới* → *khi nào không nên dùng*.
-- **Lối viết kể chuyện, không phải tài liệu tra cứu**: mỗi chương 2.000–4.000 từ văn xuôi liền mạch; phần "Câu chuyện" là một cảnh cụ thể (nhân vật, thời điểm, sự cố, đối thoại ngắn) nối với mạch truyện xuyên suốt của sách; phần Kiến thức giải thích bằng đoạn văn, gạch đầu dòng chỉ cho liệt kê thật sự. Nhân vật hư cấu phải được tuyên bố là hư cấu trong lời tựa; không gán lời nói hư cấu cho người thật.
+- **Lối viết kể chuyện, không phải tài liệu tra cứu**: độ dài theo độ khó (2.000–4.000 từ là gợi ý, không phải quota); phần "Câu chuyện" là một cảnh cụ thể (nhân vật, thời điểm, sự cố, đối thoại ngắn) nối với mạch truyện xuyên suốt của sách; phần Kiến thức giải thích bằng đoạn văn, gạch đầu dòng chỉ cho liệt kê thật sự. Nhân vật hư cấu phải được tuyên bố là hư cấu trong lời tựa; không gán lời nói hư cấu cho người thật.
 - Mạch truyện của rust_book: nhóm kỹ sư công ty thanh toán (Minh, chị Lan, anh Khoa, Vy, anh Tùng) — đêm sập vì lỗi C → AI dịch sang Rust + ba cửa kiểm tra (trình biên dịch, test dữ liệu vàng, người review) → chạy song song → GPU chấm điểm gian lận → một năm sau (chương cuối). Giữ con số nhất quán với output thật.
-- Chương dự án thực tế: bài toán gốc → vì sao ngôn ngữ cũ không giải được → kiến trúc giải pháp → số liệu **có nguồn** (link bài gốc) → ví dụ thu nhỏ chạy được → bài học áp dụng.
+- Chương dự án thực tế: bài toán gốc → điểm nghẽn của triển khai cũ và vì sao nhóm chọn Rust thay cho các phương án khác → kiến trúc giải pháp → số liệu **có nguồn** (link bài gốc) → ví dụ thu nhỏ chạy được → bài học áp dụng.
 
 ## 3. Quy tắc nội dung
 
@@ -42,10 +42,10 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 
 ## 4. Quy tắc code mẫu
 
-- Không dán code/output bằng tay: dùng `{{code:chapter-NN/<duong-dan>}}` và `{{out:chapter-NN/<ten>}}`; build.js chèn file thật.
+- Không dán lại code/output của package: dùng `{{bin:chapter-NN/<ten>}}`, `{{code:chapter-NN/<duong-dan>}}` và `{{out:chapter-NN/<ten>}}`; build.js chèn file thật. Đặt lệnh chạy hoàn chỉnh cạnh ví dụ đầu tiên (thư mục, package, binary và điều kiện phần cứng).
 - Mỗi ví dụ phải biên dịch sạch (không cảnh báo) và chạy được trước khi vào sách; output ghi bằng `npm run verify`.
 - Ví dụ cần phần cứng đặc biệt mà tác giả không có để chạy thật (vd. GPU NVIDIA cho CUDA): viết chương ở dạng **lý thuyết**, code chỉ là minh họa (không có trường `code:` trong front-matter), và ghi rõ **yêu cầu phần cứng/phần mềm** (đời GPU, driver, toolkit, hệ điều hành). Không đưa output tự tính tay vào sách như thể là output thật.
-- GPU nói chung: ưu tiên wgpu (chạy trên mọi GPU và trên CI bằng Vulkan phần mềm).
+- GPU: ưu tiên wgpu với adapter và driver có hỗ trợ compute; không hứa mọi GPU đều chạy. Báo rõ adapter phần cứng/phần mềm, backend, thiết bị và trường hợp phải bỏ qua.
 - Code ngắn, một ý; chú thích tiếng Việt không dấu hoặc có dấu đều được nhưng thống nhất trong một repo.
 
 ## 5. Quy trình
@@ -53,9 +53,10 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 1. Đọc `prompts/system.md` của repo + chương trước/sau để giữ mạch.
 2. Viết code mẫu trước → `npm run verify -- chapter-NN` cho tới khi sạch.
 3. Viết chương, chèn code bằng placeholder.
-4. `npm run check && npm run build:html` → mở `dist/` xem; `npm run build:pdf` khi cần.
-5. Cập nhật mục Tiến độ trong README. Commit theo chương.
-6. Phát hành: `git tag vX.Y.Z && git push --tags` → workflow release sinh PDF và gắn vào GitHub Release; Pages tự deploy khi push main.
+4. Duyệt theo hai lượt: (a) kiểm chứng kỹ thuật bằng tiêu chí ở dưới, (b) đọc bản HTML như độc giả mới, theo chuỗi cài → chạy → gặp lỗi → sửa → bài tập.
+5. `npm run check && npm run build:html` → mở `dist/` xem trên desktop và màn hình hẹp; `npm run build:pdf` khi cần.
+6. Cập nhật mục Tiến độ trong README. Commit theo chương.
+7. Chỉ phát hành khi được tác giả yêu cầu: `git tag vX.Y.Z && git push --tags` → workflow release sinh PDF và gắn vào GitHub Release; Pages tự deploy khi push main.
 
 ## 6. Checklist duyệt chương
 
@@ -64,3 +65,12 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 - [ ] Số liệu có nguồn; không quảng cáo quá đà; có nêu mặt trái/giới hạn.
 - [ ] Có bài tập và tóm tắt; liên kết sang chương liên quan.
 - [ ] Không lộ thông tin cá nhân ngoài tên tác giả trong metadata.
+
+## 7. Cổng chất lượng trước khi merge
+
+- Phân loại code: **chạy được**, **cố ý lỗi** (kèm lỗi hoặc exit mong đợi), **trích đoạn cần ngữ cảnh**, **minh họa lý thuyết**. Không đưa mã giả hoặc lựa chọn lệnh kiểu `a | b` vào khối Bash có vẻ copy chạy được. Với ví dụ cố ý lỗi, kiểm cả đúng kiểu lỗi; timeout hoặc hỏng dependency không được tính là pass.
+- Cài/chạy từ checkout sạch với lệnh hiển thị cho độc giả. Test cả snippet inline quan trọng, các câu trong bảng và chú thích có tuyên bố kỹ thuật, không chỉ các binary. Với Rust, kiểm lại quy tắc ownership, UTF-8 và contract FFI bằng ví dụ ngắn hoặc tài liệu chuẩn đúng phiên bản.
+- Rust: chạy kiểm tra workspace (`cargo test --locked --workspace`, `cargo clippy --locked --workspace --all-targets -- -D warnings` trong `code/`) và dùng `npm run verify -- --no-write` ở root để audit không làm thay đổi output tham chiếu. `--require-gpu` khi có adapter phù hợp; báo số chạy đạt, skip, lỗi và compile-only riêng. Bài GPU phải đối chiếu với CPU, fail nếu sai và có ít nhất một ca không chia hết kích thước workgroup nếu có xử lý biên.
+- Benchmark ghi kích thước dữ liệu, máy/backend, release build, phần đo (kernel hay cả đọc kết quả), số lần chạy và mức dao động; con số trên máy tác giả không là cam kết cho độc giả. Nếu chỉ đo một lần, ghi rõ là minh họa, không suy rộng.
+- Đọc HTML với mắt độc giả: câu chuyện phải dẫn đến quyết định kỹ thuật cụ thể; cho snippet tối thiểu trước listing dài; mỗi bài khó nên có checklist hoặc ví dụ tự kiểm có đầu ra kỳ vọng. Kiểm lối vào nội dung, mục lục, code block và điều hướng trên màn hình hẹp.
+- Ghi commit/toolchain, lệnh và kết quả thực tế ở handoff; đánh dấu phần chưa được xác minh. Không suy từ CI xanh rằng giáo trình, thuật ngữ hoặc mọi tuyên bố trong văn bản đều đúng.

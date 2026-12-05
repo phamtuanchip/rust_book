@@ -95,7 +95,11 @@ fn main() {
     let y_gpu = infer();
     let gpu_ms = t.elapsed().as_secs_f64() * 1e3;
 
+    assert_eq!(y_gpu.len(), y_cpu.len(), "so logit GPU khac CPU");
+    assert!(y_gpu.iter().all(|x| x.is_finite()), "logit GPU khong huu han");
     let max_err = y_gpu.iter().zip(&y_cpu).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
+    // Nguong cho bo du lieu mau; FMA va thu tu tinh co the khac giua CPU va GPU.
+    assert!(max_err <= 1e-3, "sai so logit vuot nguong: {max_err}");
     let same_class = (0..b).filter(|&r| argmax(&y_gpu[r * o..][..o]) == argmax(&y_cpu[r * o..][..o])).count();
     println!("{BATCH} mau, mang {IN}->{HIDDEN}->{OUT}");
     println!("CPU: {cpu_ms:.2} ms | GPU: {gpu_ms:.2} ms");

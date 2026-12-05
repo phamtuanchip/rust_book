@@ -95,7 +95,7 @@ Mỗi workgroup gồm 16 × 16 invocation, phụ trách một khối 16 × 16 c�
 
 Kết quả: mỗi phần tử được đọc từ bộ nhớ global một lần cho mỗi workgroup thay vì một lần cho mỗi invocation — **số lần đọc global giảm khoảng 16 lần**.
 
-Một chi tiết nữa: ở biên ma trận, khi kích thước không chia hết cho 16, một số invocation nạp phần tử nằm ngoài ma trận. Thay vì `if`, shader dùng `select(0.0, gia_tri, dieu_kien)` — chọn giá trị hoặc 0 tùy điều kiện, mà không rẽ nhánh. Nhớ lại divergence ở chương 28: `select` giữ cho mọi luồng trong warp chạy cùng một lệnh.
+Ở biên ma trận không chia hết cho 16, các ô ngoài ma trận được gán 0. Shader dùng `if` để chỉ đọc storage buffer khi chỉ số hợp lệ: `select` chọn giữa hai giá trị đã được đánh giá, không phải cơ chế đọc có điều kiện. Điều quan trọng là mọi invocation vẫn đi đến cả hai `workgroupBarrier()`; không `return` sớm từ riêng các luồng ở rìa. Từ thư mục `code`, chạy `cargo run --locked --release -p chapter-29 --bin gpu_matmul -- 17` để thử trường hợp phải chia hai ô 16×16 theo mỗi chiều.
 
 {{bin:chapter-29/gpu_matmul}}
 

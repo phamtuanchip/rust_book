@@ -31,3 +31,14 @@ table { border-collapse:collapse; margin:1rem 0; width:100%; } th, td { border:1
 .callout { border-left:4px solid #d97706; }
 .code-label { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size:.78rem; color:var(--muted); margin:1rem 0 -.6rem; }
 .cover-version { margin-top: 6mm; color: var(--muted); }
+
+.skip-link { position:absolute; left:12px; top:8px; padding:6px 12px; transform:translateY(-160%); background:var(--bg); z-index:2; }
+.skip-link:focus { transform:none; }
+.sidebar > summary { cursor:pointer; font-weight:700; }
+@media (min-width:801px) { .sidebar > summary { display:none; } }
+.chapter-toc { background:var(--code-bg); border:1px solid var(--border); border-radius:6px; padding:12px 16px; }
+.chapter-toc ul { margin:.35rem 0 0; padding-inline-start:1.35rem; }
+.content h2 { scroll-margin-top:1rem; }
+.code-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.copy-code { color:var(--fg); background:var(--code-bg); border:1px solid var(--border); border-radius:4px; padding:.25rem .5rem; font:inherit; cursor:pointer; }
+.copy-status { color:var(--muted); font-size:.9rem; }

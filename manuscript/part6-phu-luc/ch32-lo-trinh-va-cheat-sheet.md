@@ -110,13 +110,23 @@ if let Some(a) = x && let Ok(b) = a.parse::<u8>() && b > 3 { }   // let chains (
 `iter / iter_mut / into_iter · map · filter · filter_map · flat_map · enumerate · zip · chain · take · skip · take_while · scan · rev · windows · chunks · array_windows · fold · sum · count · min/max(_by_key) · any · all · find · position · partition · collect`
 
 ### Cargo
+Mỗi dòng là **một lệnh riêng**, không nối bằng dấu pipe. Thay tên project, crate hoặc binary bằng tên của bạn.
+
 ```bash
-cargo new | build | run | check | test | bench | doc --open | fmt | clippy
-cargo add <crate> [--features x] [--dev] | cargo tree | cargo update
-cargo build --release | cargo run --release --bin <ten>
-cargo install cargo-expand cargo-flamegraph cargo-audit cargo-semver-checks
-rustup update | rustup target add <target> | rustup component add clippy rustfmt
+cargo new hello
+cargo check
+cargo test
+cargo clippy
+cargo fmt
+cargo doc --open
+cargo add serde --features derive
+cargo tree
+cargo build --release
+cargo run --release --bin xin_chao
+rustup component add clippy rustfmt
 ```
+
+Lệnh `--bin xin_chao` dùng trong thư mục `code` của repo sách; các lệnh khác chạy trong crate/workspace phù hợp.
 
 ### Đồng thời
 ```rust

@@ -61,13 +61,13 @@ unsafe extern "C" {
 
 Có một quy tắc quan trọng: **panic không được vượt qua biên FFI**. Nếu hàm Rust được C gọi mà panic, và quá trình "tháo stack" cố đi xuyên qua các khung stack của C — vốn không biết gì về cơ chế đó — kết quả là thảm họa. Từ Rust 1.81, với ABI `"C"`, một panic chạm tới biên FFI sẽ làm chương trình **abort** ngay lập tức — an toàn hơn UB, nhưng vẫn là dừng cả tiến trình.
 
-Nếu callback của bạn có thể panic, hãy bọc phần thân bằng `std::panic::catch_unwind` và chuyển panic thành mã lỗi trả về cho C. Nếu cả hai phía đều hỗ trợ unwinding (ví dụ C++ với exception), có ABI `"C-unwind"` cho phép panic đi qua một cách có kiểm soát.
+Nếu API callback có cách báo lỗi và bản build dùng unwinding, có thể bọc phần thân bằng `std::panic::catch_unwind`. Nó không bắt được panic khi build dùng `panic = "abort"`. Với callback so sánh của `qsort`, giá trị trả về mô tả thứ tự, không phải mã lỗi; hãy thiết kế comparator không panic thay vì trả mã lỗi tùy ý. Nếu cả hai phía đều hỗ trợ unwinding (ví dụ C++ với exception), có ABI `"C-unwind"` cho phép panic đi qua một cách có kiểm soát.
 
 ### 4. Chuỗi: hai thế giới khác nhau
 
 | Rust | C | Chuyển đổi |
 |---|---|---|
-| `String` / `&str` (UTF-8, có độ dài, không có `\0`) | `char*` kết thúc bằng `\0` | `CString::new(s)?` (lỗi nếu `s` chứa `\0`) → `.as_ptr()` |
+| `String` / `&str` (UTF-8, có độ dài, có thể chứa `\0`) | `char*` kết thúc bằng `\0` | `CString::new(s)?` (lỗi nếu `s` chứa `\0`) → `.as_ptr()` |
 | `&CStr` | `const char*` mượn | `CStr::from_ptr(p)` (unsafe) → `.to_str()?` |
 | `c"..."` (literal, từ 1.77) | hằng chuỗi | kiểu `&'static CStr` |
 
@@ -75,7 +75,7 @@ Chuỗi của Rust và C khác nhau ở hai điểm căn bản. Chuỗi Rust lư
 
 `CString` là chuỗi do Rust sở hữu, có `\0` ở cuối, sẵn sàng để truyền cho C. `CString::new` trả về lỗi nếu chuỗi Rust chứa `\0` ở giữa — vì C sẽ hiểu nhầm đó là điểm kết thúc. `CStr` là chuỗi C *mượn*, thường nhận từ một hàm C trả về; `.to_str()` kiểm tra nó có phải UTF-8 hợp lệ không trước khi cho bạn một `&str`.
 
-**Bẫy kinh điển:** viết `CString::new(s).unwrap().as_ptr()` trong cùng một biểu thức rồi truyền con trỏ cho C. `CString` là một giá trị tạm, bị drop ngay ở cuối câu lệnh — con trỏ trỏ vào vùng nhớ đã giải phóng. Clippy có cảnh báo cho mẫu này. Hãy luôn giữ `CString` trong một biến sống đủ lâu.
+**Bẫy kinh điển:** lưu con trỏ bằng `let p = CString::new(s)?.as_ptr();` rồi gọi C ở câu lệnh sau. `CString` tạm đã bị hủy ở dấu chấm phẩy, dù `p` vẫn còn. Nếu truyền giá trị tạm trực tiếp vào một lời gọi, nó sống đến hết câu lệnh, nhưng cách đó chỉ dùng được nếu phía C không giữ con trỏ sau khi hàm trả về. Cách dễ kiểm tra hơn là giữ `let c = CString::new(s)?;`, truyền `c.as_ptr()`, và bảo đảm `c` còn sống trong toàn bộ thời gian phía C sử dụng con trỏ.
 
 ### 5. Xuất hàm Rust cho C gọi
 

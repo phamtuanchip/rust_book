@@ -129,7 +129,7 @@ let b = &s[0..3];   // panic: byte index 3 is not a char boundary; it is inside 
 
 Chữ "ệ" chiếm 3 byte trong UTF-8. Cắt ở byte thứ 3 là cắt ngang chữ đó. Rust chọn panic thay vì trả về một chuỗi UTF-8 không hợp lệ — vì một khi chuỗi không hợp lệ lọt vào hệ thống, nó có thể gây lỗi ở bất kỳ đâu sau đó.
 
-Với văn bản tiếng Việt, đừng bao giờ đoán chỉ số byte. Hãy dùng các phương thức hiểu ký tự: `chars()`, `char_indices()` (cho cả vị trí byte lẫn ký tự), `split_whitespace()`, `split(',')`, `find("Nam")`. Chúng luôn trả về vị trí nằm đúng ranh giới ký tự.
+Với `str`, `char_indices()` cho vị trí byte và giá trị Unicode scalar (`char`); `s.get(..3)` trả `None` thay vì panic nếu byte 3 không nằm ở ranh giới hợp lệ. `split_whitespace()` và `split(',')` trả về các đoạn chuỗi, không phải chỉ số. Một chữ nhìn thấy có thể gồm nhiều `char`: “ệ” có thể được biểu diễn bằng một scalar hoặc bằng `e` kèm hai dấu kết hợp. Nếu cần đếm ký tự theo cách người dùng nhìn thấy, hãy tách theo cụm tự vị (*grapheme cluster*), chẳng hạn bằng `unicode-segmentation`; nếu cần so sánh các dạng tương đương, cân nhắc chuẩn hóa Unicode.
 
 ## Góc chuyên sâu: vì sao quy tắc mượn giúp Rust nhanh hơn C
 

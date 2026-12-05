@@ -37,7 +37,7 @@ cargo run --release --bin gpu_matmul      # nhân ma trận trên GPU (wgpu)
 cargo test --workspace                    # unit + integration + doc test
 ```
 
-Ví dụ GPU dùng wgpu nên chạy trên mọi GPU (Vulkan/Metal/DX12/GL), kể cả GPU tích hợp trong laptop; CI dùng Vulkan phần mềm (lavapipe). Chương 30 (CUDA) chỉ có code minh họa, không nằm trong bộ ví dụ chạy tự động; yêu cầu phần cứng ghi ở cuối chương.
+Ví dụ GPU dùng wgpu và cần adapter có hỗ trợ compute (Vulkan/Metal/DX12/GL tùy máy), kể cả một số GPU tích hợp trong laptop; CI dùng Vulkan phần mềm (lavapipe). Thiếu adapter sẽ được báo là bỏ qua ở máy đọc sách, còn CI coi đó là lỗi. Chương 30 (CUDA) chỉ có code minh họa, không nằm trong bộ ví dụ chạy tự động; yêu cầu phần cứng ghi ở cuối chương.
 
 ## Cấu trúc repo
 
@@ -64,6 +64,7 @@ Yêu cầu: Node 18+, Chrome hoặc Edge (hoặc đặt `CHROME_PATH`), Rust (ru
 ```bash
 npm install
 npm run verify        # build + chạy mọi ví dụ, cập nhật code/chapter-*/out/
+npm run verify -- --no-write   # kiểm tra mà không thay đổi output tham chiếu
 npm run check         # kiểm tra nguồn: số chương liên tục, file code tồn tại, fence có ngôn ngữ
 npm run build:html    # -> dist/
 npm run build:pdf     # -> formats/lap-trinh-rust.pdf

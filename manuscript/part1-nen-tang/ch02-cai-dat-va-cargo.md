@@ -28,7 +28,7 @@ cd card-parser
 cargo build
 ```
 
-Cargo tự tải đúng phiên bản trình biên dịch được ghi trong dự án, tự tải mọi thư viện phụ thuộc với phiên bản chính xác từng chữ số, biên dịch song song trên tất cả các nhân CPU, và hai phút sau, mọi thứ sẵn sàng. `cargo test` chạy toàn bộ test. `cargo fmt` định dạng code theo một chuẩn mà cả cộng đồng Rust dùng chung.
+Rustup tự chọn và, nếu thiếu, tải toolchain được ghi trong dự án. Cargo tải mọi thư viện phụ thuộc với phiên bản chính xác từng chữ số, biên dịch song song trên tất cả các nhân CPU, và hai phút sau, mọi thứ sẵn sàng. `cargo test` chạy toàn bộ test. `cargo fmt` định dạng code theo một chuẩn mà cả cộng đồng Rust dùng chung.
 
 — Cái này mà có từ mười năm trước thì chị đã đỡ được bao nhiêu đêm, — chị Lan nói, nửa đùa nửa thật.
 
@@ -73,6 +73,17 @@ Nhờ file này, dù bạn đọc sách vào năm 2028 khi Rust đã lên 1.130,
 **Target.** Một target là bộ ba "kiến trúc–nhà cung cấp–hệ điều hành" mà trình biên dịch sinh mã cho, ví dụ `x86_64-pc-windows-msvc`, `aarch64-apple-darwin`, `wasm32-unknown-unknown` (WebAssembly) hay `thumbv7em-none-eabihf` (vi điều khiển ARM Cortex-M4). Cài thêm target bằng `rustup target add` là bạn biên dịch chéo được, không cần cài cả một bộ công cụ riêng như với C. Chương 22 dùng điều này để đưa code Rust lên vi điều khiển và trình duyệt.
 
 ### 2. Cargo: một dự án tối thiểu
+
+**Muốn chạy code của sách ngay?** Chạy trong thư mục `code` của repo đã clone, không phải trong dự án `hello` tự tạo ở ví dụ bên dưới:
+
+```bash
+git clone https://github.com/phamtuanchip/rust_book.git
+cd rust_book/code
+rustup show active-toolchain
+cargo run --locked -p chapter-01 --bin xin_chao
+```
+
+Lần đầu có thể cần mạng để tải toolchain và dependency. Nếu gặp “could not find Cargo.toml”, kiểm tra lại thư mục hiện tại. Nếu `cargo` chưa có sau khi cài rustup, mở terminal mới. Các ví dụ Chương 1–6 không cần GPU.
 
 ```bash
 cargo new hello        # tạo binary; cargo new --lib ten cho thư viện

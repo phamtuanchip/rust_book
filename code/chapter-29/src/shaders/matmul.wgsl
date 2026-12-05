@@ -37,8 +37,15 @@ fn tiled(@builtin(global_invocation_id) id: vec3<u32>,
         // Moi luong nap MOT phan tu cua A va MOT phan tu cua B vao bo nho chia se.
         let ac = t * TILE + lid.x;
         let br = t * TILE + lid.y;
-        tile_a[lid.y][lid.x] = select(0.0, a[row * p.n + ac], row < p.n && ac < p.n);
-        tile_b[lid.y][lid.x] = select(0.0, b[br * p.n + col], br < p.n && col < p.n);
+        // select khong phai short-circuit: chi doc storage khi chi so hop le.
+        tile_a[lid.y][lid.x] = 0.0;
+        tile_b[lid.y][lid.x] = 0.0;
+        if (row < p.n && ac < p.n) {
+            tile_a[lid.y][lid.x] = a[row * p.n + ac];
+        }
+        if (br < p.n && col < p.n) {
+            tile_b[lid.y][lid.x] = b[br * p.n + col];
+        }
         workgroupBarrier(); // cho ca nhom nap xong
         for (var k = 0u; k < TILE; k++) {
             acc += tile_a[lid.y][k] * tile_b[k][lid.x];

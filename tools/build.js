@@ -117,9 +117,32 @@ function inlineCode(src) {
 
 const render = (c) => md.render(inlineCode(c.body));
 
+function renderChapterHtml(c) {
+  const env = {};
+  const tokens = md.parse(inlineCode(c.body), env);
+  const sections = [];
+  const ids = new Set();
+  tokens.forEach((token, i) => {
+    if (token.type !== 'heading_open' || token.tag !== 'h2') return;
+    const heading = tokens[i + 1];
+    const label = (heading.children || []).map((item) =>
+      item.type === 'text' || item.type === 'code_inline' ? item.content : '').join('');
+    const slug = label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'muc';
+    let id = slug;
+    for (let n = 2; ids.has(id); n++) id = slug + '-' + n;
+    ids.add(id);
+    token.attrSet('id', id);
+    sections.push('<li><a href="#' + id + '">' + md.utils.escapeHtml(label) + '</a></li>');
+  });
+  const toc = sections.length > 1 ? '<nav class="chapter-toc" aria-label="Trong chương này"><strong>Trong chương này</strong><ul>' + sections.join('') + '</ul></nav>' : '';
+  const body = md.renderer.render(tokens, md.options, env);
+  return body.replace(/<\/h1>/i, '</h1>' + toc);
+}
+
 // ---------- HTML ----------
 function sidebar(chapters, active) {
-  let h = `<nav class="sidebar"><div class="sidebar-title"><a href="index.html">${meta.title}</a></div><ul class="part-list">`;
+  let h = `<details class="sidebar" open><summary>Mục lục sách</summary><nav aria-label="Mục lục sách"><div class="sidebar-title"><a href="index.html">${meta.title}</a></div><ul class="part-list">`;
   let lastPart = null;
   for (const c of chapters) {
     if (c.part !== lastPart) {
@@ -128,17 +151,17 @@ function sidebar(chapters, active) {
       lastPart = c.part;
     }
     const label = c.num ? `${c.num}. ${c.title}` : c.title;
-    h += `<li><a class="chapter-link${c.href === active ? ' active' : ''}" href="${c.href}">${label}</a></li>`;
+    h += `<li><a class="chapter-link${c.href === active ? ' active' : ''}" href="${c.href}"${c.href === active ? ' aria-current="page"' : ''}>${label}</a></li>`;
   }
-  h += `</ul></li><li class="part"><div class="part-title">Mã nguồn</div><ul class="chapter-list"><li><a class="chapter-link" href="${REPO}/tree/main/code">Code mẫu trên GitHub</a></li><li><a class="chapter-link" href="${PDF_URL}">Tải bản PDF</a></li></ul></li></ul></nav>`;
+  h += `</ul></li><li class="part"><div class="part-title">Mã nguồn</div><ul class="chapter-list"><li><a class="chapter-link" href="${REPO}/tree/main/code">Code mẫu trên GitHub</a></li><li><a class="chapter-link" href="${PDF_URL}">Tải bản PDF</a></li></ul></li></ul></nav></details>`;
   return h;
 }
 
 function page({ title, body, chapters, href, prev, next }) {
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} — ${meta.title}</title><link rel="stylesheet" href="style.css"></head>
-<body><div class="layout">${sidebar(chapters, href)}<main class="content"><article>
+<title>${title} — ${meta.title}</title><link rel="stylesheet" href="style.css"><script src="reader.js" defer></script></head>
+<body><a class="skip-link" href="#noi-dung">Đến nội dung</a><div class="layout">${sidebar(chapters, href)}<main class="content" id="noi-dung" tabindex="-1"><article>
 ${body}
 </article><div class="chapter-nav">${prev ? `<a class="nav-prev" href="${prev.href}">&larr; ${prev.title}</a>` : '<span></span>'}${next ? `<a class="nav-next" href="${next.href}">${next.title} &rarr;</a>` : '<span></span>'}</div></main></div></body></html>
 `;
@@ -149,16 +172,17 @@ function buildHtml() {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'templates', 'book.css'), path.join(DIST, 'style.css'));
+  fs.copyFileSync(path.join(ROOT, 'templates', 'reader.js'), path.join(DIST, 'reader.js'));
   if (fs.existsSync(path.join(ROOT, 'assets'))) fs.cpSync(path.join(ROOT, 'assets'), path.join(DIST, 'assets'), { recursive: true });
   chapters.forEach((c, i) => {
-    const html = page({ title: c.title, body: render(c), chapters, href: c.href, prev: chapters[i - 1], next: chapters[i + 1] });
+    const html = page({ title: c.title, body: renderChapterHtml(c), chapters, href: c.href, prev: chapters[i - 1], next: chapters[i + 1] });
     fs.writeFileSync(path.join(DIST, c.href), html, 'utf8');
   });
   const first = chapters[0];
   const indexBody = `<h1>${meta.title}</h1><p class="subtitle">${meta.subtitle}. ${meta.description}</p><p><a class="start-link" href="${first.href}">Bắt đầu đọc &rarr;</a></p><p>Phiên bản sách: <b>${VERSION}</b> · <a href="${PDF_URL}">Tải PDF bản phát hành mới nhất</a></p><p>Mã nguồn: <a href="${REPO}">${REPO}</a></p>`;
   fs.writeFileSync(path.join(DIST, 'index.html'), `<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${meta.title}</title><link rel="stylesheet" href="style.css"></head>
-<body><div class="layout">${sidebar(chapters, 'index.html')}<main class="content"><article>${indexBody}</article></main></div></body></html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${meta.title}</title><link rel="stylesheet" href="style.css"><script src="reader.js" defer></script></head>
+<body><a class="skip-link" href="#noi-dung">Đến nội dung</a><div class="layout">${sidebar(chapters, 'index.html')}<main class="content" id="noi-dung" tabindex="-1"><article>${indexBody}</article></main></div></body></html>
 `, 'utf8');
   console.log(`HTML: ${chapters.length} trang -> dist/`);
 }

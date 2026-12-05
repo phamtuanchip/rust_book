@@ -51,7 +51,7 @@ Ta sửa bằng cách thêm tham số lifetime:
 fn dai_hon<'a>(x: &'a str, y: &'a str) -> &'a str
 ```
 
-`'a` (đọc là "lifetime a") là một tham số generic, giống `T`, nhưng thay vì đại diện cho một kiểu, nó đại diện cho một *khoảng thời gian* trong chương trình. Chữ ký đọc là: "tồn tại một khoảng `'a` mà trong suốt khoảng đó, cả `x` lẫn `y` đều còn hợp lệ; kết quả cũng hợp lệ trong khoảng `'a`". Khi bạn gọi hàm, trình biên dịch chọn `'a` là **phần giao** của thời gian sống của hai đối số — tức là khoảng ngắn hơn.
+`'a` (đọc là "lifetime a") là một tham số generic, giống `T`, nhưng thay vì đại diện cho một kiểu, nó đại diện cho một *khoảng thời gian* trong chương trình. Chữ ký đọc là: "tồn tại một khoảng `'a` mà trong suốt khoảng đó, cả `x` lẫn `y` đều còn hợp lệ; kết quả cũng hợp lệ trong khoảng `'a`". Khi bạn gọi hàm, trình biên dịch chọn `'a` không dài hơn khoảng mà cả hai tham chiếu còn hợp lệ. Hình dung đó là phần giao của hai vùng hợp lệ; ví dụ hai scope lồng nhau thì vùng ngắn hơn giới hạn kết quả.
 
 Điều quan trọng nhất cần nhớ: **lifetime không kéo dài thời gian sống của dữ liệu**. Nó không làm `x` hay `y` sống lâu hơn. Nó chỉ *mô tả* quan hệ giữa các tham chiếu, để trình biên dịch *kiểm tra*. Nếu bạn nghĩ "thêm `'static` vào cho nó sống lâu hơn", bạn đang hiểu sai — và trình biên dịch sẽ từ chối.
 
@@ -61,7 +61,7 @@ fn dai_hon<'a>(x: &'a str, y: &'a str) -> &'a str
 
 {{out:chapter-10/lifetimes}}
 
-**Phạm vi sống.** Trong `main`, `a` sống suốt hàm, còn `b` chỉ sống trong khối `{}` bên trong. `kq = dai_hon(&a, &b)` có lifetime là phần giao — tức là đến hết khối bên trong. Dùng `kq` trong khối: hợp lệ. Nếu bỏ comment dòng `println!("{kq}")` sau khối, trình biên dịch báo:
+**Phạm vi sống.** Trong `main`, `a` sống suốt hàm, còn `b` chỉ sống trong khối `{}` bên trong. `kq = dai_hon(&a, &b)` không thể được dùng sau khi `b` hết hiệu lực ở cuối khối bên trong. Dùng `kq` trong khối: hợp lệ. Nếu bỏ comment dòng `println!("{kq}")` sau khối, trình biên dịch báo:
 
 ```text
 error[E0597]: `b` does not live long enough

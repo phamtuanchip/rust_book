@@ -22,6 +22,8 @@ fn main() {
 
     let cpu: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
     let sai = out.iter().zip(&cpu).filter(|(g, c)| g != c).count();
+    assert_eq!(out.len(), cpu.len(), "so phan tu GPU khac CPU");
+    assert_eq!(sai, 0, "ket qua GPU khac CPU");
     println!("{n} phan tu, {workgroups} workgroup x 256 luong");
     println!("out[0..4]   = {:?}", &out[..4]);
     println!("out[n-2..n] = {:?}", &out[n as usize - 2..]);
