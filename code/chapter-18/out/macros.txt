@@ -1,0 +1,5 @@
+{"en": "Hello", "vi": "Xin chao"}
+10h hop le? true | 75 phut hop le? false
+dem!(a b c d) = 4
+derive: NguoiDung { id, ten, email } (3 truong)
+bien dich cho: Windows

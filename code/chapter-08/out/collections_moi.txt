@@ -1,0 +1,7 @@
+from_fn: [0, 1, 4, 9, 16, 25]
+push_mut: ["ban nhap (da sua)"]
+into_parts: len=3, cap=3
+from_parts: [1, 2, 3]
+pop_back_if chan: Some(8), con [1, 2, 3, 4, 5, 6, 7]
+strip_circumfix: Some("noi dung")
+toggle: true

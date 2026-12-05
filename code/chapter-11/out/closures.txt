@@ -1,0 +1,4 @@
+Fn: 21
+FnMut: dem = 5
+FnOnce: closure da tieu thu
+chuoi ham: [-20, -5, 4]

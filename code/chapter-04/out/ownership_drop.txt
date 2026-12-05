@@ -1,0 +1,10 @@
+bat dau main
+het scope trong
+  drop C
+  drop B
+  drop D
+  drop v1
+con giu: v0
+ket thuc main
+  drop v0
+  drop A

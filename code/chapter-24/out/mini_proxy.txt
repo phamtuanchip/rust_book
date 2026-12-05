@@ -1,0 +1,4 @@
+100 phan hoi qua proxy
+  client 0: backend: YEU CAU 0
+  client 1: backend: YEU CAU 1
+  client 2: backend: YEU CAU 2

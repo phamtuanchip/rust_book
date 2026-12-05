@@ -1,0 +1,3 @@
+Rust an toàn | Rust an toàn | 12 ky tu, 13 byte
+Rust an toàn. Va nhanh
+[1, 2, 3, 10, 20, 30]

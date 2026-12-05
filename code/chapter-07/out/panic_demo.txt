@@ -1,0 +1,9 @@
+chia 10 cho 3 nguoi: 3
+get(10) an toan: None
+chia cho 0 nguoi...
+--- stderr ---
+
+thread 'main' panicked at chapter-07/src/bin/panic_demo.rs:6:5:
+so_nguoi phai > 0 (nguoi goi da vi pham hop dong ham)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--- exit code: 101 ---

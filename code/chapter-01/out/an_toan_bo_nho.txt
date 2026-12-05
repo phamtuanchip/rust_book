@@ -1,0 +1,2 @@
+Phan tu dau: an
+Da giai phong vector, khong con con tro treo nao.

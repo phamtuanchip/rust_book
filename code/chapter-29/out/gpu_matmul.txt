@@ -1,0 +1,4 @@
+GPU naive:    27.99 ms (gom ca doc ket qua ve CPU), sai lech toi da 0
+GPU tiled:    20.35 ms (gom ca doc ket qua ve CPU), sai lech toi da 0
+CPU 1 luong:   121.37 ms
+Phep tinh: 2.15 GFLOP

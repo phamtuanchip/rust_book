@@ -1,0 +1,4 @@
+static : [ Gui ]
+dynamic: ["[ OK ]", "|rust______|"]
+size_of &Nut = 8, &dyn ThanhPhan = 16
+tim thay o nhap co gia tri 'rust'

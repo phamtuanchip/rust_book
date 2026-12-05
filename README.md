@@ -1,0 +1,90 @@
+# Lập trình Rust — Từ cơ bản đến chuyên sâu
+
+Sách tiếng Việt dạy Rust từ con số không tới lập trình hệ thống, đồng thời, `unsafe`/FFI, hiệu năng; phân tích **các dự án thật đã chuyển sang Rust** (Discord, Cloudflare, Android, Linux kernel, Windows, Firecracker, fish, Ruff, uv...) và **lập trình GPU trực tiếp từ Rust** (wgpu compute shader, CUDA qua cudarc, rust-gpu, Burn, Candle, Zed).
+
+- **Đọc online**: https://phamtuanchip.github.io/rust_book/
+- **Tải PDF** (sinh lại mỗi lần phát hành): https://github.com/phamtuanchip/rust_book/releases/latest/download/lap-trinh-rust.pdf
+- **Phiên bản Rust**: 1.100.1 (27/11/2026), Edition 2024 — khóa trong [`rust-toolchain.toml`](rust-toolchain.toml)
+
+## Nội dung (32 chương, 6 phần)
+
+| Phần | Chương |
+|------|--------|
+| 1. Nền tảng | 1 Vì sao Rust · 2 Cài đặt & Cargo · 3 Biến, kiểu, hàm · 4 Ownership · 5 Borrowing & slice · 6 Struct, enum, pattern |
+| 2. Trung cấp | 7 Xử lý lỗi & kiểu never `!` · 8 Collections · 9 Generic & trait · 10 Lifetime · 11 Closure & iterator · 12 Module, crate, workspace · 13 Kiểm thử |
+| 3. Nâng cao | 14 Smart pointer · 15 Đồng thời · 16 Async/Tokio · 17 Trait nâng cao · 18 Macro · 19 Unsafe & `Allocator` · 20 FFI · 21 Hiệu năng & SIMD · 22 `no_std`, nhúng, WebAssembly |
+| 4. Dự án thực tế | 23 Vì sao chuyển sang Rust · 24 Dịch vụ mạng không GC (Discord, Cloudflare Pingora, Figma, npm, Dropbox) · 25 Hệ điều hành & hạ tầng (Linux, Windows, Android, Firecracker, fish) · 26 Công cụ dev (Ruff, uv, SWC, Turbopack, Biome) · 27 Song song trên CPU (Rayon) |
+| 5. Rust và GPU | 28 Kiến trúc GPU · 29 Compute shader với wgpu · 30 CUDA từ Rust & kernel bằng Rust · 31 Dự án GPU thực tế (Zed, Burn, Candle, driver GPU) |
+| 6. Phụ lục | 32 Lộ trình học tiếp & cheat sheet |
+
+Mỗi chương: **Mục tiêu → Câu chuyện → Kiến thức → Ví dụ chạy được → Góc chuyên sâu → Lỗi thường gặp → Bài tập → Tóm tắt**.
+
+## Code mẫu
+
+`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **47 ví dụ**, tất cả:
+- biên dịch sạch với `-D warnings` và `cargo clippy -- -D warnings`;
+- được chèn nguyên văn vào sách (không dán tay);
+- có **output thật** trong `code/chapter-NN/out/*.txt` (ghi trên máy tác giả: Windows 11, 8 luồng CPU, GPU Intel Iris Xe).
+
+```bash
+cd code
+cargo run --release --bin xin_chao        # chạy một ví dụ
+cargo run --release --bin gpu_matmul      # nhân ma trận trên GPU (wgpu)
+cargo test --workspace                    # unit + integration + doc test
+```
+
+Ví dụ GPU dùng wgpu nên chạy trên mọi GPU (Vulkan/Metal/DX12/GL); ví dụ CUDA (`cuda_saxpy`) biên dịch ở mọi nơi và chỉ chạy kernel khi có GPU NVIDIA + driver.
+
+## Cấu trúc repo
+
+```
+rust_book/
+├── manuscript/              # nguồn sách (Markdown + front-matter)
+├── code/                    # Cargo workspace, 32 chương + crate proc-macro chapter-18-derive
+├── templates/               # book.css (HTML), print.css (PDF)
+├── tools/build.js           # node tools/build.js check|html|pdf|all
+├── tools/verify.js          # build + chạy mọi ví dụ, ghi output thật
+├── tools/new-chapter.sh     # tạo package chương mới
+├── prompts/                 # system prompt + khung chương cho viết cùng AI
+├── .claude/                 # agent "tac-gia-sach-lap-trinh" + skill "viet-sach-lap-trinh"
+└── .github/workflows/
+    ├── ci.yml               # clippy, test, chạy mọi ví dụ (có Vulkan phần mềm cho wgpu)
+    ├── pages.yml            # push main -> build HTML -> GitHub Pages
+    └── release.yml          # push tag v* -> build PDF -> gắn vào GitHub Release
+```
+
+## Build sách
+
+Yêu cầu: Node 18+, Chrome hoặc Edge (hoặc đặt `CHROME_PATH`), Rust (rustup tự cài 1.100.1).
+
+```bash
+npm install
+npm run verify        # build + chạy mọi ví dụ, cập nhật code/chapter-*/out/
+npm run check         # kiểm tra nguồn: số chương liên tục, file code tồn tại, fence có ngôn ngữ
+npm run build:html    # -> dist/
+npm run build:pdf     # -> formats/lap-trinh-rust.pdf
+```
+
+## Phát hành
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+Workflow `release.yml` dựng lại PDF (ghi số phiên bản lên bìa) và gắn vào GitHub Release; link "Tải PDF" trên site luôn trỏ tới bản mới nhất. Muốn sinh lại PDF cho tag cũ: chạy workflow *Release PDF* thủ công với tham số `tag`.
+
+## Viết tiếp cùng AI
+
+Repo có agent Claude Code `tac-gia-sach-lap-trinh` (`.claude/agents/`) và skill `viet-sach-lap-trinh` (`.claude/skills/`) mô tả quy trình: tra phiên bản Rust mới nhất → viết code trước → `npm run verify` → viết chương với placeholder `{{bin:...}}`/`{{out:...}}` → `npm run check && npm run build:html`.
+
+## Tiến độ
+
+- [x] 32 chương + lời tựa, HTML + PDF.
+- [x] 47/47 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
+- [x] Ví dụ GPU (wgpu) chạy thật trên Intel Iris Xe; kết quả GPU khớp CPU.
+- [ ] Chạy `cuda_saxpy` trên máy có GPU NVIDIA và ghi output thật (hiện chỉ biên dịch + thoát êm khi không có CUDA).
+- [ ] Rà soát lại các mốc thời gian và số liệu case study ở Phần 4–5 với nguồn gốc trước mỗi lần phát hành lớn.
+- [ ] EPUB (pandoc) cho bản ebook.
+
+## Giấy phép
+
+Code: MIT (xem [LICENSE](LICENSE)). Nội dung sách: © tác giả, đọc miễn phí online; vui lòng ghi nguồn khi trích dẫn.

@@ -1,0 +1,5 @@
+Goi: chapter-02 v0.1.0
+Rust toi thieu (rust-version): 1.100
+Che do build: release
+He dieu hanh dich: windows, kien truc: x86_64
+Kich thuoc con tro: 8 byte

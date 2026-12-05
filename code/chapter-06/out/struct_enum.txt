@@ -1,0 +1,7 @@
+Diem { x: 3.0, y: 4.0 } cach goc 5
+tron      moc (0, 0) dien tich 3.142
+chu nhat  moc (0, 0) dien tich 6.000
+tam giac  moc (0, 0) dien tich 6.000
+buoc 0: dang ket noi 10.0.0.1:443 (lan 1)
+buoc 1: da ket noi 10.0.0.1:443, phien #42
+buoc 2: da ket noi 10.0.0.1:443, phien #42

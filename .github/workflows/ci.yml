@@ -1,0 +1,30 @@
+name: Code samples
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # Rust duoc cai theo rust-toolchain.toml (rustup co san tren runner)
+      - run: rustup show active-toolchain || rustup toolchain install
+      # Vulkan phan mem (lavapipe) de vi du wgpu chay duoc tren runner khong co GPU
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: code }
+      - run: npm ci
+      - name: Clippy (canh bao = loi)
+        working-directory: code
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Unit test + doc test
+        working-directory: code
+        run: cargo test --workspace
+      - name: Build + chay moi vi du, ghi output that
+        run: node tools/verify.js
+      - name: Kiem tra nguon sach
+        run: node tools/build.js check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: code/chapter-*/out/*.txt

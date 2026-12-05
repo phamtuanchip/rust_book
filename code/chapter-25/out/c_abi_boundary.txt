@@ -1,0 +1,6 @@
+them "Rust thay C tung phan" -> 0
+them "tung phan mot" -> 0
+them "giu nguyen ABI cho C" -> 0
+them byte khong phai UTF-8 -> -1
+them voi con tro null -> -1
+so tu khac nhau: 10

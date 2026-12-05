@@ -1,0 +1,4 @@
+vec [1, 2, 3, 4, 5], box 3.5
+da dung 56 / 4096 byte qua 3 lan cap phat
+xin 10000 byte: het bo nho arena -> Err, khong crash
+nhat ky: ["rollback giao dich", "commit thanh cong"]

@@ -1,0 +1,7 @@
+4000 file, 65980 loi
+  E501DongQuaDai: 16496
+  W291KhoangTrangCuoi: 16494
+  W191DungTab: 16494
+  T201ConPrint: 16496
+vi du: file_0.py:1 T201ConPrint
+tuan tu 46.7 ms | song song 13.3 ms tren 8 luong (~3.5x)

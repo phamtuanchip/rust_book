@@ -1,0 +1,5 @@
+split tu viet: [10, 2, 30, 4, 5]
+deref raw: 7
+MaybeUninit: [100, 200, 300, 400]
+get_unchecked(1) = 2
+bit cua 1.0f32 = 0x3f800000

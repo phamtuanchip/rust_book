@@ -1,0 +1,6 @@
+strlen = 12
+atoi("2026") = 2026
+abs(-7) = 7 (ham `safe` khong can unsafe block)
+qsort (C) voi callback Rust: [9, 7, 5, 3, 1]
+tong_bien_doi(4, ...) = 100
+CStr -> str: ket qua tu C

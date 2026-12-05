@@ -1,0 +1,10 @@
+gia tri 10
+u8 max = 255, i64 = -9000000000, f64 = 0.0025
+checked_add  : None
+wrapping_add : 4
+saturating   : 255
+overflowing  : (4, true)
+tuple: 10 2.5 R; mang [0, 0, 0, 0, 0] co 5 phan tu
+300 as u8 = 44
+u8::try_from(300) = true
+bit_width(88) = 7, bit cao nhat = 64

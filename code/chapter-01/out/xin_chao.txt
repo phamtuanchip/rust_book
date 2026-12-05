@@ -1,0 +1,6 @@
+Xin chao, Rust!
+1. C
+2. C++
+3. Go
+4. Rust
+Tong 1..=10 = 55

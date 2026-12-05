@@ -1,0 +1,6 @@
+tu dau: ownership
+tong ca mang = 21, tong [1..4] = 9
+trai [1, 2] phai [3, 4, 5, 6]
+(1,2,3) (2,3,4) (3,4,5) (4,5,6) 
+as_array: Some([1, 2, 3, 4, 5, 6])
+cao.final

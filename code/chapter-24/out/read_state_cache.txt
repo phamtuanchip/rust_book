@@ -1,0 +1,3 @@
+5 trieu cap nhat, cache 1000000 phan tu, tong 752 ms
+do tre moi lo 1000 thao tac (us): p50 156 | p99 317 | p99.9 607 | max 1268
+(so do phu thuoc may; dieu dang chu y la khong co dot tang dinh ky do GC)

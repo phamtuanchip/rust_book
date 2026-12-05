@@ -1,0 +1,8 @@
+doanh thu da tra: 470
+don lon nhat cua: Some("Chi")
+3 don da tra, 1 chua tra: [DonHang { khach: "Binh", so_tien: 80, da_tra: false }]
+5 so nguyen to dau: [2, 3, 5, 7, 11]
+Collatz(27): 111 buoc, dinh 9232
+luy ke: [1, 3, 6, 10]
+zip: [('a', 1), ('b', 2), ('c', 3)]
+flat_map+rev: ['d', 'c', 'b', 'a']

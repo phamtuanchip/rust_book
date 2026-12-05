@@ -1,0 +1,9 @@
+day 100 (dang co 1)
+day 200 (dang co 2)
+day 300 (dang co 3)
+day 400 (dang co 4)
+day 500: DAY, tu choi (khong cap phat them)
+100 200 300 400 | rong? true
+CRC-8("123456789") = 0xf4 (gia tri kiem tra chuan cua CRC-8 la 0xf4)
+so_thanh_chuoi: '4294967295'
+kich thuoc VongDem<u16,4> = 24 byte (tat ca tren stack)

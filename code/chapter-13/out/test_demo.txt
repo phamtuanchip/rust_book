@@ -1,0 +1,4 @@
+trung vi = Some(5.5)
+chia 100 cho 7 = [15, 15, 14, 14, 14, 14, 14]
+abc: yeu
+Matkhau2026: manh

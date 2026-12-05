@@ -1,0 +1,2 @@
+ket qua tung luong: [(0, 499500), (1, 1499500), (2, 2499500)]
+bo dem = 80000 (dung 80000, khong data race)

@@ -1,0 +1,7 @@
+max i32 = Some(9)
+max f64 = Some(1.5)
+max char = Some('u')
+rong = None
+<11, 22> <1, 1>
+vuong canh 2 / hinh -> tong 7.142
+so chan: [0, 2, 4, 6, 8]

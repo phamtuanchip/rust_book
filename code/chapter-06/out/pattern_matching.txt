@@ -1,0 +1,15 @@
+  localhost:8080 -> Ok(8080)
+   khong_co_cong -> Err("thieu ':' trong 'khong_co_cong'")
+      host:99999 -> Err("cong '99999' khong hop le: number too large to fit in target type")
+cong cau hinh: 8443
+so 42
+chuoi 'abc'
+khong co
+rong
+mot phan tu 7
+dau = cuoi = 1
+1 ... (3 phan tu giua) ... 5
+3 tuoi: mam non
+9 tuoi: thieu nhi
+15 tuoi: thieu nien
+40 tuoi: truong thanh

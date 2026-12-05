@@ -1,0 +1,17 @@
+{
+  "name": "rust-book",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sach Lap trinh Rust (tieng Viet) - build HTML/PDF tu manuscript Markdown",
+  "scripts": {
+    "check": "node tools/build.js check",
+    "build:html": "node tools/build.js html",
+    "build:pdf": "node tools/build.js pdf",
+    "build": "node tools/build.js all",
+    "verify": "node tools/verify.js"
+  },
+  "dependencies": {
+    "highlight.js": "^11.9.0",
+    "markdown-it": "^14.1.0"
+  }
+}

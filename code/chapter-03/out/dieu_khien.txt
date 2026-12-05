@@ -1,0 +1,8 @@
+Troi nong
+So nho nhat co binh phuong > 50: 8
+Tim thay 6 x 7 = 42
+-5: am
+0: khong
+7: mot chu so
+120: lon
+fib(50) = 12586269025

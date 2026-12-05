@@ -1,0 +1,7 @@
+tong song song = 500000500000
+max qua update = 42
+doc: 3
+sau ghi: [1, 2, 3, 4]
+(khoi tao cau hinh - chi chay mot lan)
+ngon ngu: ["vi", "en"]
+lan 2: 2

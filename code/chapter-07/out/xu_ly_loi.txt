@@ -1,0 +1,5 @@
+OK  CauHinh { luong: 8, cong: 8080 }
+LOI thieu khoa 'cong'
+LOI 'luong' khong phai so: invalid digit found in string
+LOI 'cong' = 70000 ngoai khoang cho phep
+dung cau hinh: 4 luong, cong 443

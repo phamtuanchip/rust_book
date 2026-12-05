@@ -1,0 +1,7 @@
+1. doc qua bien bang get(): None
+   doc qua bien bang []: panic co kiem soat, khong lo bo nho
+2. use-after-free: khong bien dich duoc (E0505/E0382)
+3. null: bat buoc xu ly truong hop None
+4. data race: khong bien dich duoc (E0277/E0499)
+5. n * 4 voi n lon: None -> tu choi cap phat thay vi cap phat thieu
+   Vec::with_capacity(n): panic 'capacity overflow', khong ghi tran

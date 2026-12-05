@@ -1,0 +1,5 @@
+tuan tu: A xong sau 100ms, B xong sau 100ms -> ~200ms
+join!  : A xong sau 100ms, B xong sau 100ms -> ~100ms
+10000 task, tong id = 49995000, ~50ms (khong phai 10000 x 50ms)
+timeout: het gio, future bi huy
+nhan: ["XIN", "CHAO"]

@@ -1,0 +1,5 @@
+API v1.0
+gia 0 -> None
+BAN-PHIM-CO      5
+CHUOT-KHONG-DAY  10
+tong gia tri: 10500

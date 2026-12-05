@@ -1,0 +1,4 @@
+bo qua - dong 4 sai dinh dang
+Loi (2): ["api: timeout upstream", "db: mat ket noi"]
+Canh (1): ["db: truy van cham"]
+Info (2): ["api: khoi dong", "api: ok"]

@@ -1,0 +1,8 @@
+tong f32 tuan tu (IEEE)                   3.915 ms
+tong f32 algebraic_add (vector hoa)       0.837 ms
+tong f32 AVX2 tuong minh                  0.642 ms
+algebraic nhanh gap ~4.7 lan
+ket qua: 1980000.0 / 1979962.2
+duyet theo hang (than thien cache)        1.703 ms
+duyet theo cot (cache miss)              26.823 ms
+theo cot cham hon ~15.7 lan

@@ -1,0 +1,9 @@
+So adapter: 4
+#0: Intel(R) Iris(R) Xe Graphics | backend Vulkan | loai IntegratedGpu
+    workgroup toi da: 1024 invocation, kich thuoc (1024, 1024, 64); shared memory 32 KiB; storage buffer toi da 1023 MiB
+#1: Intel(R) Iris(R) Xe Graphics | backend Dx12 | loai IntegratedGpu
+    workgroup toi da: 1024 invocation, kich thuoc (1024, 1024, 64); shared memory 32 KiB; storage buffer toi da 2047 MiB
+#2: Microsoft Basic Render Driver | backend Dx12 | loai Cpu
+    workgroup toi da: 1024 invocation, kich thuoc (1024, 1024, 64); shared memory 32 KiB; storage buffer toi da 2047 MiB
+#3: Intel(R) Iris(R) Xe Graphics | backend Gl | loai IntegratedGpu
+    workgroup toi da: 1024 invocation, kich thuoc (1024, 1024, 64); shared memory 32 KiB; storage buffer toi da 1024 MiB

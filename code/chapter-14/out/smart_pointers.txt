@@ -1,0 +1,8 @@
+(2 + 3) * 4 = 20
+cha cua home: Some("/")
+Rc strong(goc)=1 weak(goc)=1 strong(home)=2
+dang doc [1, 2]; try_borrow_mut -> loi? true
+sau khi ghi: [1, 2, 3]
+Cell dem: 3
+Box::map: 42
+Rc::map: 2

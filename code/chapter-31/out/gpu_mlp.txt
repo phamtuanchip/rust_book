@@ -1,0 +1,5 @@
+8192 mau, mang 64->256->10
+CPU: 126.44 ms | GPU: 10.83 ms
+Sai lech so thuc lon nhat: 3.81e-6
+Mau cho cung lop du doan: 8192/8192
+Lop du doan cua 8 mau dau: [7, 0, 7, 0, 9, 0, 4, 4]

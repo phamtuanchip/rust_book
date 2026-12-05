@@ -1,0 +1,4 @@
+hop le: Ok([Truong { kieu: 1, gia_tri: [97, 98, 99] }, Truong { kieu: 2, gia_tri: [] }, Truong { kieu: 9, gia_tri: [255] }])
+cut cut: Err(CutCut { o_byte: 0 })
+khai bao dai qua: Err(DaiQua { khai_bao: 65535, con_lai: 2 })
+1_000_000 goi ngau nhien: 47547 hop le, 95832 cut cut, 856621 do dai sai, 0 panic
