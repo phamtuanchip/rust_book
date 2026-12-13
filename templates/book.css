@@ -42,3 +42,12 @@ table { border-collapse:collapse; margin:1rem 0; width:100%; } th, td { border:1
 .code-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .copy-code { color:var(--fg); background:var(--code-bg); border:1px solid var(--border); border-radius:4px; padding:.25rem .5rem; font:inherit; cursor:pointer; }
 .copy-status { color:var(--muted); font-size:.9rem; }
+
+/* Màn hình hẹp: nội dung không tràn ngang; bảng rộng tự cuộn trong khung của nó */
+@media (max-width: 800px) {
+  .content { width:100%; max-width:100%; margin:0; padding:24px 16px 48px; overflow-wrap:break-word; }
+  .content table { display:block; overflow-x:auto; }
+  .content :not(pre) > code { overflow-wrap:anywhere; }
+}
+.code-label + .code-tools { margin-top:.9rem; }
+.chapter-link.active { color:var(--bg); }
