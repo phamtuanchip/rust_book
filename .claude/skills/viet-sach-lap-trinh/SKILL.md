@@ -40,6 +40,15 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 - Phiên bản ngôn ngữ mới nhất: tra trang chính thức (vd. https://blog.rust-lang.org/releases/latest) trước khi viết; ghi rõ tính năng nào có từ phiên bản nào.
 - Mọi code fence khai báo ngôn ngữ (`rust`, `toml`, `bash`, `text`, `wgsl`, `c`).
 
+## 3b. Hình minh họa và ghi chú (rust_book)
+
+- Mỗi chương 2–5 hình: sơ đồ kiến trúc, lưu đồ quyết định, sơ đồ bộ nhớ, biểu đồ từ số đo thật. Không vẽ ASCII trong `text`. Chèn bằng `{{fig:chNN-ten}}` trên một dòng riêng; định nghĩa trong `figures/phanN.js` (`{ cap, draw(d) }`, hoặc `steps: [{ cap, draw }]` cho hình nhiều bước), API vẽ ở `tools/svg.js`.
+- Chú thích hình nói điều người đọc phải rút ra, không lặp lại tên hình. Số trong hình phải khớp output hoặc ghi rõ "minh họa".
+- Sau khi build, chạy `npm run check:figures` (thêm tiền tố trang để kiểm riêng, `SHOT=<thư mục>` để chụp) và nhìn ảnh bằng mắt.
+- Ghi chú: `:::meo|nho|can-than|thuc-te|hoi Tiêu đề` … `:::`. Dùng ít, mỗi cái một ý.
+- Front-matter có thêm `summary:` (một, hai câu dẫn dưới tên chương). Mục `## Lời giải tham khảo` đứng ngay trước `## Tóm tắt` và được gập lại trên web; lời giải có code phải là binary chạy thật `loi_giai_chNN.rs`, có `assert`.
+- `npm run verify` ghi đè output có số đo thời gian: nếu bài viết đang trích số cũ, khôi phục file output đó.
+
 ## 4. Quy tắc code mẫu
 
 - Không dán lại code/output của package: dùng `{{bin:chapter-NN/<ten>}}`, `{{code:chapter-NN/<duong-dan>}}` và `{{out:chapter-NN/<ten>}}`; build.js chèn file thật. Đặt lệnh chạy hoàn chỉnh cạnh ví dụ đầu tiên (thư mục, package, binary và điều kiện phần cứng).

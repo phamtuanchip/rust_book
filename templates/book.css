@@ -255,7 +255,7 @@ dialog.search { width:min(44rem,94vw); margin-top:8vh; max-height:80vh; border:1
 .results a:hover, .results a:focus { background:var(--nen); }
 .results b { display:block; font-weight:600; font-size:.95rem; }
 .results small { font-size:.85rem; color:var(--muc-nhat); }
-.results mark { background:color-mix(in srgb, var(--kim) 60%, transparent); color:inherit; }
+.results mark { background:var(--kim); color:#2b1a05; border-radius:2px; }
 .results p { margin:.8rem; color:var(--muc-nhat); font-size:.92rem; }
 
 /* ---- bìa và trang chủ ---- */

@@ -12,4 +12,4 @@ Có một điều anh Khoa nhấn mạnh trong bài nói: **làn sóng này đan
 
 Nhưng anh Khoa cũng nói thẳng mặt trái: không phải thứ gì cũng nên viết lại, AI không thay được người hiểu hệ thống, và có những bài toán mà ngôn ngữ khác hợp hơn.
 
-Phần 4 mở từng hồ sơ một. Mỗi chương là một nhóm dự án thật — dịch vụ mạng, hệ điều hành và hạ tầng, công cụ cho lập trình viên, tính toán song song — với bài toán gốc, lý do ngôn ngữ cũ không giải được, cách Rust giải, số liệu do chính tổ chức đó công bố, và một ví dụ thu nhỏ chạy được để bạn chạm tay vào cơ chế cốt lõi.
+Phần 4 mở từng hồ sơ một. Mỗi chương là một nhóm dự án thật — dịch vụ mạng, hệ điều hành và hạ tầng, công cụ cho lập trình viên, tính toán song song — với bài toán gốc, lý do ngôn ngữ cũ không giải được, cách Rust giải, số liệu do chính tổ chức đó công bố, và một ví dụ thu nhỏ chạy được.

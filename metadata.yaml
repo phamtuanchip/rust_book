@@ -2,5 +2,5 @@ title: "Lập trình Rust"
 subtitle: "Từ cơ bản đến chuyên sâu — Rust 1.100, Edition 2024, dự án thực tế và GPU"
 author: "Tommy Pham"
 language: vi
-version: "0.2.0"
+version: "0.3.0"
 description: "Học Rust từ con số không đến lập trình hệ thống, đồng thời, unsafe/FFI, hiệu năng, các dự án thực tế đã chuyển sang Rust và lập trình GPU trực tiếp (wgpu, CUDA)."

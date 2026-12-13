@@ -249,7 +249,7 @@ const inlineTitle = (t) => md.renderInline(t);
 function shell({ title, desc, cls, chapters, href, main }) {
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${strip(title)}</title><meta name="description" content="${md.utils.escapeHtml(strip(desc || meta.description))}"><meta name="theme-color" content="#8c1526">
+<title>${strip(title)}</title><meta name="description" content="${md.utils.escapeHtml(strip(desc || meta.description))}"><meta name="theme-color" content="#8c1526"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%238c1526'/><path d='M6 0v32' stroke='%236d0f1d' stroke-width='4'/><text x='18' y='23' font-family='sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23f3d68b'>R</text></svg>">
 <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"><script>(function(r){var t,z;try{t=localStorage.getItem('rb-theme');z=localStorage.getItem('rb-size')}catch(e){}r.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');if(z)r.style.setProperty('--zoom',z)})(document.documentElement)</script><script src="reader.js" defer></script></head>
 <body class="${cls}"><a class="skip-link" href="#noi-dung">Đến nội dung</a>
 <header class="bar"><button class="bar-btn" type="button" data-act="menu" aria-controls="muc-luc" aria-expanded="false">Mục lục</button><a class="bar-title" href="index.html">${meta.title}</a><span class="bar-space"></span><button class="bar-btn" type="button" data-act="search">Tìm kiếm</button><button class="bar-btn" type="button" data-act="type" aria-expanded="false" aria-controls="tuy-chon">Cỡ chữ và màu</button><div class="type-panel" id="tuy-chon" hidden><div class="seg" role="group" aria-label="Cỡ chữ"><button type="button" data-zoom="-1">Nhỏ hơn</button><button type="button" data-zoom="1">Lớn hơn</button></div><div class="seg" role="group" aria-label="Màu nền"><button type="button" data-theme-set="light">Sáng</button><button type="button" data-theme-set="sepia">Giấy</button><button type="button" data-theme-set="dark">Tối</button></div></div><div class="progress" aria-hidden="true"><i></i></div></header>
@@ -378,7 +378,7 @@ function buildPdf() {
   fs.writeFileSync(htmlFile, html, 'utf8');
   const pdf = path.join(FORMATS, 'lap-trinh-rust.pdf');
   execFileSync(findChrome(), [
-    '--headless=new', '--disable-gpu', '--no-pdf-header-footer',
+    '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--generate-pdf-document-outline',
     `--print-to-pdf=${pdf}`, '--virtual-time-budget=20000', '--allow-file-access-from-files',
     'file:///' + htmlFile.replace(/\\/g, '/'),
   ], { stdio: 'ignore' });

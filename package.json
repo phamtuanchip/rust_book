@@ -1,6 +1,6 @@
 {
   "name": "rust-book",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Sach Lap trinh Rust (tieng Viet) - build HTML/PDF tu manuscript Markdown",
   "scripts": {
@@ -8,7 +8,8 @@
     "build:html": "node tools/build.js html",
     "build:pdf": "node tools/build.js pdf",
     "build": "node tools/build.js all",
-    "verify": "node tools/verify.js"
+    "verify": "node tools/verify.js",
+    "check:figures": "node tools/check-figures.js"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

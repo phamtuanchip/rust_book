@@ -21,11 +21,13 @@ Sách viết theo lối kể chuyện: một nhóm kỹ sư (hư cấu) ở mộ
 | 5. Rust và GPU | 28 Kiến trúc GPU · 29 Compute shader với wgpu · 30 CUDA và Rust (lý thuyết, yêu cầu phần cứng) · 31 Dự án GPU thực tế (Zed, Burn, Candle, driver GPU) |
 | 6. Phụ lục | 32 Lộ trình học tiếp & cheat sheet |
 
-Mỗi chương: **Mục tiêu → Câu chuyện → Kiến thức → Ví dụ chạy được → Góc chuyên sâu → Lỗi thường gặp → Bài tập → Tóm tắt**.
+Mỗi chương: **Mục tiêu → Câu chuyện → Kiến thức → Ví dụ chạy được → Góc chuyên sâu → Lỗi thường gặp → Bài tập → Lời giải tham khảo → Tóm tắt**.
+
+Sách có **127 hình minh họa** (sơ đồ kiến trúc, lưu đồ, sơ đồ bộ nhớ, hình bấm xem từng bước), vẽ bằng code nên đổi màu theo nền sáng, giấy, tối và in được vào PDF. Bản online có tìm kiếm không cần gõ dấu, nhớ chỗ đang đọc, chỉnh cỡ chữ và lật chương bằng phím mũi tên.
 
 ## Code mẫu
 
-`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **46 ví dụ**, tất cả:
+`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **73 ví dụ** (trong đó 27 chương trình là lời giải bài tập), tất cả:
 - biên dịch sạch với `-D warnings` và `cargo clippy -- -D warnings`;
 - được chèn nguyên văn vào sách (không dán tay);
 - có **output thật** trong `code/chapter-NN/out/*.txt` (ghi trên máy tác giả: Windows 11, 8 luồng CPU, GPU Intel Iris Xe).
@@ -45,8 +47,11 @@ Ví dụ GPU dùng wgpu và cần adapter có hỗ trợ compute (Vulkan/Metal/D
 rust_book/
 ├── manuscript/              # nguồn sách (Markdown + front-matter)
 ├── code/                    # Cargo workspace (chương 30 không có code) + crate proc-macro chapter-18-derive
-├── templates/               # book.css (HTML), print.css (PDF)
+├── figures/                 # hình minh họa, vẽ bằng code (mỗi phần một file)
+├── templates/               # book.css (HTML), print.css (PDF), reader.js (tìm kiếm, bước hình, màu nền)
 ├── tools/build.js           # node tools/build.js check|html|pdf|all
+├── tools/svg.js             # bộ vẽ hình: hộp, mũi tên, ô nhớ, biểu đồ, sơ đồ tuần tự
+├── tools/check-figures.js   # mở trang bằng Chrome, tìm chữ tràn/đè trong hình và trang tràn ngang
 ├── tools/verify.js          # build + chạy mọi ví dụ, ghi output thật
 ├── tools/new-chapter.sh     # tạo package chương mới
 ├── prompts/                 # system prompt + khung chương cho viết cùng AI
@@ -67,13 +72,14 @@ npm run verify        # build + chạy mọi ví dụ, cập nhật code/chapter
 npm run verify -- --no-write   # kiểm tra mà không thay đổi output tham chiếu
 npm run check         # kiểm tra nguồn: số chương liên tục, file code tồn tại, fence có ngôn ngữ
 npm run build:html    # -> dist/
+npm run check:figures # kiểm hình và bề rộng điện thoại trên dist/ (cần Chrome/Edge)
 npm run build:pdf     # -> formats/lap-trinh-rust.pdf
 ```
 
 ## Phát hành
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 Workflow `release.yml` dựng lại PDF (ghi số phiên bản lên bìa) và gắn vào GitHub Release; link "Tải PDF" trên site luôn trỏ tới bản mới nhất. Muốn sinh lại PDF cho tag cũ: chạy workflow *Release PDF* thủ công với tham số `tag`.
 
@@ -84,7 +90,8 @@ Repo có agent Claude Code `tac-gia-sach-lap-trinh` (`.claude/agents/`) và skil
 ## Tiến độ
 
 - [x] 32 chương + lời tựa + 6 trang mở đầu phần, viết theo lối kể chuyện; HTML + PDF.
-- [x] 46/46 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
+- [x] Mọi chương có hình minh họa và lời giải tham khảo cho bài tập.
+- [x] 73/73 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
 - [x] Ví dụ GPU (wgpu) chạy thật trên Intel Iris Xe; kết quả GPU khớp CPU.
 - [ ] Rà soát lại các mốc thời gian và số liệu case study ở Phần 4–5 với nguồn gốc trước mỗi lần phát hành lớn.
 - [ ] EPUB (pandoc) cho bản ebook.

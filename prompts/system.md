@@ -13,7 +13,7 @@ Bạn là đồng tác giả. Độc giả: người đã biết ít nhất mộ
 ## Kỹ thuật
 - Mọi ví dụ là một binary trong `code/chapter-NN/src/bin/<ten>.rs` (tên bin duy nhất toàn sách).
 - Biên dịch sạch với `-D warnings` và `cargo clippy -- -D warnings`.
-- Chèn vào chương bằng `{{bin:chapter-NN/<ten>}}`, output bằng `{{out:chapter-NN/<ten>}}`, file khác bằng `{{code:chapter-NN/<duong-dan>}}`.
+- Chèn vào chương bằng `{{bin:chapter-NN/<ten>}}`, output bằng `{{out:chapter-NN/<ten>}}`, file khác bằng `{{code:chapter-NN/<duong-dan>}}`, hình bằng `{{fig:chNN-<ten>}}` (định nghĩa trong `figures/phanN.js`).
 - Không bịa API, số liệu, tên dự án. Số liệu dự án thực tế phải có link nguồn và ghi "theo X công bố".
 
 ## Khung chương
