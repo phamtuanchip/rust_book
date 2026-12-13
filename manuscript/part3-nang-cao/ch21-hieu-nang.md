@@ -3,6 +3,7 @@ chapter: 21
 title: "Hiệu năng: đo, hiểu phần cứng, SIMD"
 part: 3
 code: code/chapter-21
+summary: "Không có gì chạy trong 0 ms. Cách đo cho đúng, và vì sao cùng một phép cộng có thể chậm hơn mười lăm lần chỉ vì đi sai hướng."
 ---
 
 # Chương 21. Hiệu năng: đo, hiểu phần cứng, SIMD
@@ -34,6 +35,8 @@ Bài học đầu tiên của chương này, và có lẽ là quan trọng nhấ
 
 ## Kiến thức
 
+{{fig:ch21-quy-trinh}}
+
 ### 1. Ví dụ
 
 {{bin:chapter-21/hieu_nang}}
@@ -59,6 +62,10 @@ Dòng đầu tiên của output — 3,9 ms để cộng một triệu số — l
 Phép cộng số thực **không có tính kết hợp**. `(a + b) + c` có thể cho kết quả khác `a + (b + c)`, vì mỗi phép cộng làm tròn kết quả theo một cách khác nhau. Điều đó nghĩa là trình biên dịch **không được phép** sắp xếp lại vòng lặp cộng của bạn. Nó không thể chia mảng thành tám dòng con, cộng song song bằng lệnh SIMD, rồi gộp tám tổng con lại — vì làm thế sẽ thay đổi kết quả, dù chỉ ở chữ số cuối cùng. Kết quả là `tong_thuong` cộng tuần tự từng số một, mỗi phép cộng phải đợi phép trước hoàn thành.
 
 Rust **1.98** ổn định `f32::algebraic_add`, cùng các anh em `algebraic_sub`, `algebraic_mul`, `algebraic_div` và `algebraic_rem`. Những hàm này nói với trình biên dịch: "với phép tính *này*, tôi cho phép bạn sắp xếp lại theo luật đại số". LLVM lập tức vector hóa vòng lặp, và output cho thấy nó nhanh hơn khoảng 4,7 lần.
+
+{{fig:ch21-simd}}
+
+{{fig:ch21-do}}
 
 Cái giá là kết quả lệch nhau ở chữ số thứ bảy: `1980000.0` so với `1979962.2`. Không có cái nào "đúng" hơn tuyệt đối — cả hai đều là xấp xỉ của tổng thực, theo hai thứ tự cộng khác nhau. (Thật ra, cộng theo nhiều dòng song song thường *chính xác hơn* cộng tuần tự, vì các tổng con nhỏ hơn và ít mất chữ số hơn khi cộng số nhỏ vào số lớn.)
 
@@ -96,9 +103,17 @@ Lý do nằm ở cách CPU đọc bộ nhớ. CPU không bao giờ đọc một 
 
 Khi duyệt theo cột, mỗi phần tử tiếp theo cách phần tử trước 2048 × 4 = 8 KB. Mỗi lần đọc là một cache line mới — và chỉ một trong 16 phần tử của nó được dùng. Ma trận 16 MB lớn hơn cache của CPU, nên khi quay lại cột tiếp theo, những cache line cũ đã bị đẩy ra. Gần như mọi lần đọc đều là một *cache miss*, phải đi tới RAM — chậm hơn cache L1 khoảng một trăm lần.
 
+{{fig:ch21-cache}}
+
 Quy tắc rút ra: **dữ liệu được dùng cùng nhau nên nằm cạnh nhau trong bộ nhớ**. Đây là tinh thần của *data-oriented design*. Nếu bạn có một `Vec<GiaoDich>` với hai mươi trường, nhưng vòng lặp nóng chỉ đọc trường `so_tien`, hãy cân nhắc tách thành "struct của các Vec" — một `Vec<i64>` chứa riêng mọi số tiền — để mỗi cache line chứa toàn số tiền thay vì một số tiền và mười chín trường không cần. Thư viện Polars và Apache Arrow xây dựng toàn bộ trên nguyên tắc này.
 
+{{fig:ch21-bo-cuc}}
+
 Rust giúp bạn ở đây theo một cách tinh tế: vì không có bộ thu gom rác và mọi giá trị đều có thể nằm trực tiếp trong mảng (không phải con trỏ tới đối tượng trên heap như Java hay Python), bạn có toàn quyền kiểm soát bố cục bộ nhớ.
+
+:::nho Những con số nên thuộc lòng
+Đây là *bậc độ lớn*, không phải con số chính xác: đọc cache L1 khoảng 1 ns, đọc RAM khoảng 100 ns, đọc ngẫu nhiên trên SSD khoảng 100 micro giây, một vòng mạng trong cùng trung tâm dữ liệu khoảng nửa mili giây. Một lần chờ mạng đổi được hàng trăm nghìn lần đọc cache. Vì thế trong dịch vụ web, bớt một truy vấn thường đáng giá hơn mọi trò SIMD.
+:::
 
 ### 6. Các nút vặn khi build
 
@@ -139,6 +154,17 @@ Và ngay cả khi kiểm tra không bị loại bỏ, nó là một phép so sá
 3. Viết lại phép duyệt theo cột bằng cách chia khối (*tiling*) 64 × 64, và đo lại. Khoảng cách với duyệt theo hàng còn bao nhiêu?
 4. Dùng `cargo flamegraph` hoặc `samply` cho chương trình `mini_linter` ở chương 26. Tìm hàm tốn thời gian nhất.
 5. Viết lại ví dụ đo bằng `criterion` và so sánh kết quả với vòng đo tự viết.
+
+## Lời giải tham khảo
+
+{{bin:chapter-21/loi_giai_ch21}}
+
+{{out:chapter-21/loi_giai_ch21}}
+
+- **Bài 1.** Với `f64`, vector hóa vẫn có lợi nhưng ít hơn, vì mỗi thanh ghi AVX chỉ chứa bốn số thay vì tám. Đổi lại, sai lệch giữa hai thứ tự cộng nhỏ hơn hẳn.
+- **Bài 3.** Vẫn đi theo cột, nhưng trong từng khối 64 × 64. Khối vừa trong cache L1, nên mỗi cache line được dùng hết trước khi bị đẩy ra. Phần lớn khoảng cách biến mất mà không đổi phép tính nào. Các thư viện nhân ma trận đều dựa vào kỹ thuật này.
+
+Số đo thay đổi theo máy và theo việc máy đang bận gì. Khi chạy lại ví dụ của chương trong lúc máy bận, tác giả từng thấy ba phép đo cộng số thực chậm đi hơn hai lần, trong khi phép duyệt theo cột gần như không đổi. Đó là lý do phải đo nhiều lần trên một máy rảnh, và chỉ so những con số lấy trong cùng một lần chạy.
 
 ## Tóm tắt
 

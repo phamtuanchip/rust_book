@@ -1,0 +1,2 @@
+bai 2: 0xf4 = 0xf4
+bai 5: bi bo [1, 2], con lai [3, 4, 5]

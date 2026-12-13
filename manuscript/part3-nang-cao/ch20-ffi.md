@@ -3,6 +3,7 @@ chapter: 20
 title: "FFI: Rust nói chuyện với C (và mọi ngôn ngữ khác)"
 part: 3
 code: code/chapter-20
+summary: "Thay động cơ khi máy bay đang bay: một thư viện Rust đứng sau đúng giao diện C cũ, và bảy dịch vụ không hay biết."
 ---
 
 # Chương 20. FFI: Rust nói chuyện với C (và mọi ngôn ngữ khác)
@@ -25,6 +26,8 @@ Kế hoạch của chị Lan là: thư viện Rust mới sẽ **xuất ra đúng
 Ở chiều ngược lại, dịch vụ trạng thái mới bằng Rust phải gọi thư viện C do nhà cung cấp module mã hóa phần cứng (HSM) cung cấp — một file `.so` đóng, chỉ có header `.h`, không có mã nguồn.
 
 Cả hai chiều đều đi qua cùng một cánh cửa: **C ABI** — "ngôn ngữ chung" ở cấp nhị phân mà gần như mọi ngôn ngữ lập trình đều hiểu. Đây cũng chính là cánh cửa mà Firefox dùng để đưa bộ máy CSS Stylo viết bằng Rust vào giữa hàng triệu dòng C++, mà Android dùng để thêm Rust bên cạnh C và C++, và mà các công cụ như Ruff, Polars hay pydantic-core dùng để xuất hiện trong thế giới Python dưới dạng một lệnh `pip install` đơn giản.
+
+{{fig:ch20-kien-truc}}
 
 ## Kiến thức
 
@@ -73,6 +76,8 @@ Nếu API callback có cách báo lỗi và bản build dùng unwinding, có th�
 
 Chuỗi của Rust và C khác nhau ở hai điểm căn bản. Chuỗi Rust lưu độ dài riêng và có thể chứa byte `\0` ở giữa; chuỗi C không lưu độ dài mà dùng `\0` để đánh dấu kết thúc. Chuỗi Rust luôn là UTF-8 hợp lệ; chuỗi C chỉ là một dãy byte.
 
+{{fig:ch20-chuoi}}
+
 `CString` là chuỗi do Rust sở hữu, có `\0` ở cuối, sẵn sàng để truyền cho C. `CString::new` trả về lỗi nếu chuỗi Rust chứa `\0` ở giữa — vì C sẽ hiểu nhầm đó là điểm kết thúc. `CStr` là chuỗi C *mượn*, thường nhận từ một hàm C trả về; `.to_str()` kiểm tra nó có phải UTF-8 hợp lệ không trước khi cho bạn một `&str`.
 
 **Bẫy kinh điển:** lưu con trỏ bằng `let p = CString::new(s)?.as_ptr();` rồi gọi C ở câu lệnh sau. `CString` tạm đã bị hủy ở dấu chấm phẩy, dù `p` vẫn còn. Nếu truyền giá trị tạm trực tiếp vào một lời gọi, nó sống đến hết câu lệnh, nhưng cách đó chỉ dùng được nếu phía C không giữ con trỏ sau khi hàm trả về. Cách dễ kiểm tra hơn là giữ `let c = CString::new(s)?;`, truyền `c.as_ptr()`, và bảo đảm `c` còn sống trong toàn bộ thời gian phía C sử dụng con trỏ.
@@ -90,6 +95,17 @@ pub extern "C" fn tinh_tong(a: i32, b: i32) -> i32 { a + b }
 - `#[unsafe(no_mangle)]` giữ nguyên tên ký hiệu `tinh_tong` trong file nhị phân. Mặc định, Rust "trộn" (*mangle*) tên hàm thành một chuỗi dài chứa cả đường dẫn module và mã băm, để tránh trùng tên. Edition 2024 yêu cầu viết `unsafe(...)` quanh thuộc tính này, vì hai hàm cùng tên không trộn trong cùng một chương trình sẽ gây ra lỗi liên kết khó hiểu hoặc tệ hơn.
 
 Trong `Cargo.toml`, khai báo `[lib] crate-type = ["cdylib"]` để tạo thư viện động (`.so`, `.dll`, `.dylib`), hoặc `"staticlib"` để tạo thư viện tĩnh (`.a`, `.lib`). Công cụ `cbindgen` đọc mã nguồn Rust và tự động sinh file header `.h` cho phía C. Chương 25 có ví dụ đầy đủ về cách thiết kế một API C cho một đối tượng Rust: con trỏ "mờ", hàm tạo, hàm hủy, và mã lỗi.
+
+{{fig:ch20-tra-nha}}
+
+**Danh sách kiểm tra trước khi công bố một hàm `extern "C"`.** Nhóm Minh dán danh sách này vào mẫu pull request:
+
+1. Mọi con trỏ nhận vào đều được kiểm tra null.
+2. Không panic nào lọt ra ngoài.
+3. Lỗi trả về bằng mã số, và mã được ghi trong file header.
+4. Mỗi hàm `..._tao` có đúng một hàm `..._huy`.
+5. Tài liệu nói rõ hàm có gọi được từ nhiều luồng hay không.
+6. Struct đi qua biên có `#[repr(C)]`, và có một test so kích thước với phía C.
 
 **Hàm C-variadic viết bằng Rust — mới ở 1.99.** Nhiều thư viện C có API kiểu `printf`, nhận số lượng đối số thay đổi: `log_printf(const char* fmt, ...)`. Từ lâu Rust đã *gọi* được những hàm như vậy, nhưng không *định nghĩa* được chúng. Từ **Rust 1.99**, bạn có thể viết:
 
@@ -150,6 +166,15 @@ Rust **không có ABI ổn định** cho các kiểu của chính nó. Bố cụ
 3. Viết một module Python bằng PyO3 xuất hàm `dem_tu(s: str) -> dict`. So sánh tốc độ với một phiên bản Python thuần trên một file văn bản lớn.
 4. Gọi `getenv` từ thư viện C chuẩn qua FFI và chuyển kết quả thành `Option<String>`.
 5. Viết một hàm Rust `extern "C"` có thể panic, gọi nó từ C mà không bọc `catch_unwind`, và quan sát điều gì xảy ra. Rồi sửa lại.
+
+## Lời giải tham khảo
+
+{{bin:chapter-20/loi_giai_ch20}}
+
+{{out:chapter-20/loi_giai_ch20}}
+
+- **Bài 4.** Kiểm tra null *trước* khi tạo `CStr`, rồi sao chép ngay thành `String`. Con trỏ mà `getenv` trả về thuộc thư viện C, và có thể đổi ở lần gọi sau.
+- **Bài 5.** Không có `catch_unwind`, tiến trình bị abort ngay tại biên FFI. Có nó, phép chia cho 0 trở thành mã lỗi `-2`. Dù vậy, hãy kiểm tra `n` từ đầu; `catch_unwind` là lưới an toàn cuối cùng, không phải cách xử lý lỗi hằng ngày.
 
 ## Tóm tắt
 

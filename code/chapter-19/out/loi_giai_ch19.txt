@@ -1,0 +1,5 @@
+bai 1: phai trai
+bai 3: xin them 5 o -> het cho
+bai 3: sau reset   -> duoc
+bai 4: dang dung 832 byte cho 100 so
+bai 4: con lai 0 byte, luc cao nhat 832

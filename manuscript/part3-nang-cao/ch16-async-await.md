@@ -3,6 +3,7 @@ chapter: 16
 title: "Async/await và Tokio"
 part: 3
 code: code/chapter-16
+summary: "Chờ mười nghìn thứ cùng lúc chỉ với vài luồng. Future là máy trạng thái lười, và hủy một tác vụ chỉ là buông nó ra."
 ---
 
 # Chương 16. Async/await và Tokio
@@ -27,6 +28,8 @@ Khi Minh thử viết phiên bản Rust đầu tiên theo kiểu "một luồng 
 — Rust có async, — chị Lan đáp. — Ý tưởng tương tự, nhưng cách làm khác hẳn. Go giấu mọi thứ trong runtime. Rust thì cho em thấy mọi thứ.
 
 Async giải bài toán bằng cách chạy **nhiều tác vụ nhẹ trên ít luồng**: khi một tác vụ phải chờ I/O, luồng đang chạy nó chuyển sang tác vụ khác thay vì ngồi không. Đây là nền móng của Discord, Cloudflare, AWS và phần lớn dịch vụ mạng viết bằng Rust mà Phần 4 sẽ phân tích.
+
+{{fig:ch16-luong}}
 
 ## Kiến thức
 
@@ -65,6 +68,8 @@ Ví dụ minh họa ba cách chạy hai tác vụ mỗi tác vụ chờ 100 ms:
 
 **Song song và đồng thời:** `tokio::spawn` hoặc `JoinSet` — mỗi future trở thành một tác vụ độc lập, được runtime lập lịch trên thread pool của nó, có thể chạy thật sự song song trên nhiều nhân CPU. Trong ví dụ, mười nghìn tác vụ mỗi tác vụ ngủ 50 ms hoàn thành trong khoảng 50 ms tổng cộng, chứ không phải mười nghìn nhân 50 ms. Mỗi tác vụ chỉ tốn vài trăm byte — so với vài trăm kilobyte của một luồng hệ điều hành.
 
+{{fig:ch16-ba-muc}}
+
 **Hủy tác vụ: drop là đủ.** `tokio::time::timeout(thoi_gian, future)` chạy future với giới hạn thời gian. Nếu hết giờ, future **bị drop** — và đó chính là cơ chế hủy của Rust async. Không cần cờ hủy, không cần context truyền qua mọi hàm như Go. Khi future bị drop, mọi tài nguyên nó giữ được giải phóng qua RAII. `tokio::select!` hoạt động tương tự: chờ nhiều future, lấy kết quả của cái xong trước, và drop tất cả những cái còn lại.
 
 ### 4. Async closure và async trong trait
@@ -87,6 +92,10 @@ Trước đó, phải dùng crate `async-trait` với một macro đóng hộp m
 
 Trình biên dịch biến mỗi `async fn` thành một **enum**: mỗi điểm `.await` trong hàm là một biến thể (một trạng thái), và các biến cục bộ còn sống qua điểm `.await` đó trở thành trường của biến thể. Future có một phương thức `poll()`: mỗi lần được gọi, nó chạy từ trạng thái hiện tại đến điểm `.await` tiếp theo. Nếu thứ đang chờ (dữ liệu socket, bộ hẹn giờ) chưa sẵn sàng, `poll` trả về `Poll::Pending` và đăng ký một `Waker` — một cách để runtime biết khi nào nên gọi lại. Khi I/O sẵn sàng, hệ điều hành báo cho runtime, runtime đánh thức tác vụ, và `poll` được gọi lại, tiếp tục từ đúng trạng thái đã dừng.
 
+{{fig:ch16-trang-thai}}
+
+{{fig:ch16-poll}}
+
 Hệ quả của thiết kế này:
 
 - **Kích thước của future được biết lúc biên dịch** — bằng kích thước trạng thái lớn nhất. Không có cấp phát heap nào cho mỗi lần `.await`. So sánh với goroutine của Go, mỗi cái có một stack riêng trên heap có thể tự lớn lên, hay coroutine của C++20, thường phải cấp phát frame trên heap.
@@ -94,6 +103,34 @@ Hệ quả của thiết kế này:
 - **Hàm async đệ quy phải được đóng hộp** bằng `Box::pin`, vì một enum chứa chính nó sẽ có kích thước vô hạn — giống cây biểu thức ở chương 14.
 
 Thiết kế "async không cần cấp phát" này là lý do async Rust chạy được trên vi điều khiển, và là lý do nó có thể đạt hiệu năng ngang hoặc vượt các framework C++ viết tay.
+
+## Kiến trúc của dịch vụ trạng thái
+
+Ghép mọi mảnh lại, khung của một dịch vụ async thường có bốn phần: vòng lặp nhận kết nối, một tác vụ cho mỗi kết nối, trạng thái dùng chung, và đường tắt máy êm ái.
+
+```rust
+let tat = CancellationToken::new();              // crate tokio-util
+let nhom = TaskTracker::new();
+loop {
+    tokio::select! {
+        _ = tin_hieu_tat() => break,
+        Ok((ket_noi, _)) = cong.accept() => {
+            let (tt, tat) = (Arc::clone(&trang_thai), tat.child_token());
+            nhom.spawn(async move {
+                tokio::select! {
+                    _ = tat.cancelled() => {}
+                    _ = phuc_vu(ket_noi, tt) => {}
+                }
+            });
+        }
+    }
+}
+tat.cancel();                                    // báo mọi tác vụ dừng
+nhom.close();
+nhom.wait().await;                               // chờ chúng dọn dẹp xong
+```
+
+Đoạn cuối hay bị quên nhất. Thiếu nó, mỗi lần triển khai phiên bản mới sẽ cắt ngang hàng nghìn yêu cầu đang dở.
 
 ## Khi nào *không* nên dùng async
 
@@ -119,6 +156,17 @@ Nhóm của Minh dùng async cho tầng mạng của dịch vụ trạng thái, 
 3. Đặt một vòng lặp tính toán hai giây bên trong `tokio::spawn`, trong khi một tác vụ khác cần in ra mỗi 100 ms. Quan sát độ trễ. Sửa bằng `spawn_blocking`.
 4. Viết lại ví dụ bằng runtime `smol` và so sánh API.
 5. Viết một hàm async gọi "ngân hàng giả lập" với timeout 2 giây và thử lại tối đa 3 lần, mỗi lần chờ lâu hơn (exponential backoff).
+
+## Lời giải tham khảo
+
+{{bin:chapter-16/loi_giai_ch16}}
+
+{{out:chapter-16/loi_giai_ch16}}
+
+- **Bài 1.** `Semaphore` phát tối đa mười "vé". Vé là một giá trị RAII: tác vụ xong, hoặc bị hủy, hoặc panic, vé đều tự được trả lại.
+- **Bài 2.** Không có `biased;`, `select!` chọn ngẫu nhiên giữa các nhánh sẵn sàng để không nhánh nào bị bỏ đói. Có nó, bạn nhận luôn trách nhiệm ấy: nếu kênh khẩn cấp không bao giờ ngơi, kênh thường sẽ không bao giờ được phục vụ.
+- **Bài 3.** Cách sửa là `tokio::task::spawn_blocking(tinh_nang).await`. Trên runtime nhiều luồng bạn có thể không thấy độ trễ ngay; hãy thử với `#[tokio::main(flavor = "current_thread")]` để thấy rõ.
+- **Bài 5.** Trong hệ thống thật, thêm một khoảng ngẫu nhiên (*jitter*) vào thời gian chờ để hàng nghìn máy khách không thử lại cùng một lúc. Và chỉ thử lại những thao tác an toàn khi lặp: *hỏi trạng thái* thì được, *trừ tiền* thì phải có mã chống trùng.
 
 ## Tóm tắt
 

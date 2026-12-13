@@ -1,0 +1,6 @@
+theo hang               1.41 ms
+theo cot               30.37 ms
+theo cot, chia khoi     3.38 ms
+f64 tuan tu             1.20 ms
+f64 algebraic_add       0.41 ms
+lech nhau 5.8e-9

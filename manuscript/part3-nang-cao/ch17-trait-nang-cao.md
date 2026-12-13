@@ -3,6 +3,7 @@ chapter: 17
 title: "Trait nâng cao và trait object"
 part: 3
 code: code/chapter-17
+summary: "Một con tàu 125 triệu đô la mất vì nhầm đơn vị đo. Bộ công cụ trait giúp những lỗi như thế không biên dịch được."
 ---
 
 # Chương 17. Trait nâng cao và trait object
@@ -24,6 +25,8 @@ Công ty của Minh không phóng tàu vũ trụ, nhưng có một phiên bản 
 
 Trong Rust, cả hai lỗi này có thể được biến thành lỗi biên dịch, với chi phí lúc chạy bằng không, nhờ một kỹ thuật đơn giản: **newtype**. Bọc mỗi đơn vị trong một kiểu riêng — `struct Vnd(i64)`, `struct XuUsd(i64)`, `struct Met(f64)`, `struct Feet(f64)` — và trình biên dịch sẽ không cho phép bạn truyền cái này vào chỗ cần cái kia.
 
+{{fig:ch17-don-vi}}
+
 Chương này cũng kể nửa còn lại của câu chuyện dịch vụ trạng thái: hệ thống *quy tắc chống gian lận* được nạp lúc chạy từ cấu hình, mỗi quy tắc một kiểu khác nhau. Đó là nơi `dyn Trait` tỏa sáng.
 
 ## Kiến thức
@@ -43,6 +46,8 @@ Ví dụ mô phỏng một giao diện người dùng gồm nhiều thành phầ
 **Fat pointer và vtable.** Dòng `size_of &Nut = 8, &dyn ThanhPhan = 16` trong output tiết lộ cách tra cứu đó hoạt động. Một tham chiếu thường `&Nut` chỉ là một con trỏ, 8 byte. Một `&dyn ThanhPhan` là một **fat pointer** 16 byte gồm hai phần: con trỏ tới dữ liệu, và con trỏ tới một **vtable**. Vtable là một bảng tĩnh mà trình biên dịch tạo ra cho mỗi cặp (kiểu cụ thể, trait), chứa kích thước và căn chỉnh của kiểu, hàm drop của nó, và địa chỉ của từng phương thức trong trait. Gọi `t.ve()` nghĩa là: lấy địa chỉ hàm `ve` từ vtable, rồi gọi nó.
 
 Điểm khác biệt với C++ là vị trí của con trỏ vtable. Trong C++, mỗi *đối tượng* có lớp ảo đều chứa một con trỏ vtable ẩn bên trong, kể cả khi bạn không bao giờ dùng nó một cách đa hình. Trong Rust, con trỏ vtable nằm trong *tham chiếu*, không nằm trong đối tượng. Một `Nut` chỉ tốn đúng kích thước dữ liệu của nó; chỉ khi bạn tạo `&dyn ThanhPhan`, chi phí vtable mới xuất hiện.
+
+{{fig:ch17-vtable}}
 
 **Trait upcasting — mới ở 1.86.** Trait `ThanhPhan` khai báo `Any` là *supertrait* của nó (`trait ThanhPhan: Any`). Từ **Rust 1.86**, bạn có thể chuyển trực tiếp một `&dyn ThanhPhan` thành `&dyn Any`, rồi dùng `downcast_ref::<ONhap>()` để kiểm tra lúc chạy xem nó có thật là `ONhap` không. `downcast_ref` so sánh `TypeId` — một định danh duy nhất cho mỗi kiểu — và trả về `Some(&ONhap)` nếu khớp. Trước 1.86, để làm được điều này, bạn phải tự thêm một phương thức `fn as_any(&self) -> &dyn Any` vào trait và cài đặt nó cho mọi kiểu — một đoạn code lặp đi lặp lại mà ai cũng ghét.
 
@@ -86,6 +91,27 @@ Quy tắc thực tế: **mặc định dùng generic**; dùng `dyn` ở *ranh gi
 
 Hệ thống quy tắc chống gian lận của nhóm Minh là ví dụ điển hình cho `dyn`: danh sách quy tắc (`Vec<Box<dyn QuyTac + Send + Sync>>`) được nạp từ file cấu hình lúc khởi động, mỗi quy tắc một kiểu khác nhau — giới hạn số tiền, giới hạn tần suất, danh sách đen theo quốc gia. Bên trong mỗi quy tắc, mọi tính toán là generic và được inline đầy đủ.
 
+{{fig:ch17-quy-tac}}
+
+### 4. Hai mẫu thiết kế nên biết tên
+
+**Typestate: trạng thái nằm trong kiểu.** Một kết nối phải xác thực trước khi gửi. Thay vì kiểm tra lúc chạy, hãy cho mỗi trạng thái một kiểu:
+
+```rust
+struct KetNoi<TrangThai> { socket: TcpStream, _tt: PhantomData<TrangThai> }
+
+impl KetNoi<ChuaXacThuc> {
+    fn xac_thuc(self, khoa: &Khoa) -> Result<KetNoi<DaXacThuc>, Loi> { /* ... */ }
+}
+impl KetNoi<DaXacThuc> {
+    fn gui(&mut self, goi: &[u8]) -> Result<(), Loi> { /* ... */ }
+}
+```
+
+Phương thức `gui` đơn giản là *không tồn tại* trên một kết nối chưa xác thực. Vì `xac_thuc` nhận `self` theo giá trị, bạn cũng không thể giữ lại kết nối cũ để dùng nhầm.
+
+**Sealed trait: trait mà người ngoài không cài được.** Đặt một supertrait vào module riêng tư: `pub trait DinhDang: rieng::Khoa {}`. Người dùng gọi được mọi phương thức, nhưng không cài được trait cho kiểu của họ. Nhờ vậy bạn thêm được phương thức mới về sau mà không làm hỏng code của ai.
+
 ## Góc chuyên sâu: chi phí thật của dynamic dispatch
 
 Một lời gọi qua vtable gồm hai bước: đọc con trỏ hàm từ vtable trong bộ nhớ, rồi gọi gián tiếp qua con trỏ đó. Trên CPU hiện đại với bộ dự đoán nhánh tốt, khi cùng một kiểu được gọi lặp lại, chi phí thêm chỉ vài chu kỳ.
@@ -109,6 +135,19 @@ Lời khuyên: nếu một `dyn Trait` nằm trong vòng lặp nóng, hãy cân 
 3. Viết một lending iterator trả về các dòng của một `String` bộ đệm được *tái sử dụng* khi đọc từ `BufRead`.
 4. Viết extension trait `ChuoiViet` cho `str` với `fn bo_dau(&self) -> String` (chuyển "Việt Nam" thành "Viet Nam").
 5. Thiết kế trait `QuyTac` cho hệ thống chống gian lận, với phương thức `fn kiem_tra(&self, gd: &GiaoDich) -> KetQua`. Cài ba quy tắc và nạp chúng vào một `Vec<Box<dyn QuyTac + Send + Sync>>`.
+
+## Lời giải tham khảo
+
+Ba bài dưới đây được ghép thành một chương trình nhỏ: quy tắc được đọc bằng lending iterator (bài 3), tiền có đơn vị trong kiểu (bài 2), và danh sách quy tắc là các trait object (bài 5).
+
+{{bin:chapter-17/loi_giai_ch17}}
+
+{{out:chapter-17/loi_giai_ch17}}
+
+- **Bài 1.** Duyệt danh sách, đổi mỗi `&dyn ThanhPhan` thành `&dyn Any`, rồi `downcast_ref::<HopChon>().is_some_and(|h| h.chon)`.
+- **Bài 2.** Thay vì hai struct, lời giải dùng một `Tien<DonVi>` với `PhantomData`: phép cộng chỉ viết một lần, và vẫn chỉ cộng được cùng loại. Cộng `Vnd` với `XuUsd` cho lỗi `E0308`.
+- **Bài 3.** Thử giữ kết quả của `tiep()` qua lần gọi kế tiếp, bạn sẽ nhận `E0499`: dòng cũ phải hết hạn trước khi bộ đệm được ghi lại.
+- **Bài 5.** `nap` trả `Option<Box<dyn QuyTac + Send + Sync>>`. Trong hệ thống thật, một dòng cấu hình sai phải làm dịch vụ *từ chối khởi động*, không phải bị bỏ qua lặng lẽ. Hãy đổi `Option` thành `Result`.
 
 ## Tóm tắt
 

@@ -3,6 +3,7 @@ chapter: 19
 title: "Unsafe Rust và trait Allocator"
 part: 3
 code: code/chapter-19
+summary: "Năm việc mà chỉ unsafe mới làm được, và cách nhốt chúng vào một góc nhỏ có người canh. Kèm bộ cấp phát bộ nhớ của riêng bạn."
 ---
 
 # Chương 19. Unsafe Rust và trait Allocator
@@ -29,6 +30,8 @@ Chị Lan trả lời bằng một con số:
 Anh Phong im lặng một lúc, rồi hỏi:
 
 — Bốn mươi ba dòng thì tôi review được.
+
+{{fig:ch19-khoanh-vung}}
 
 Đó chính là ý tưởng của `unsafe` trong Rust: không phải cấm hoàn toàn những thao tác nguy hiểm — vì phần mềm hệ thống không thể tránh chúng — mà là **khoanh vùng** chúng. Bên ngoài vùng khoanh, trình biên dịch đảm bảo an toàn. Bên trong, con người đảm bảo, và con người biết chính xác phải nhìn vào đâu.
 
@@ -70,6 +73,12 @@ Vì sao cần `unsafe`? Vì borrow checker không đủ thông minh để chứn
 
 Từ bên ngoài, hàm hoàn toàn an toàn: nhận `&mut [T]`, trả về hai `&mut [T]`, và mọi đầu vào sai đều bị `assert!` chặn trước khi chạm tới code `unsafe`. Người gọi không cần biết bên trong có `unsafe`. Đây là mẫu cốt lõi của Rust: **`unsafe` ở bên trong, API an toàn ở bên ngoài**.
 
+{{fig:ch19-chia-doi}}
+
+:::can-than Ranh giới an toàn là *module*, không phải khối `unsafe`
+Giả sử `unsafe` của bạn tin rằng trường `len` luôn đúng. Khi đó bất kỳ hàm *an toàn* nào trong cùng module sửa được `len` cũng có thể làm code `unsafe` sai. Vì vậy hãy để những trường như thế là riêng tư, và giữ module chứa `unsafe` thật nhỏ. Khi review, hãy đọc cả module.
+:::
+
 **`&raw const x`** (từ Rust 1.82) tạo raw pointer trực tiếp, không đi qua một tham chiếu trung gian. Điều này quan trọng với dữ liệu chưa căn chỉnh đúng hoặc chưa khởi tạo: tạo một `&T` tới dữ liệu như vậy, dù chỉ trong khoảnh khắc, đã là hành vi không xác định.
 
 **`MaybeUninit<T>`** đại diện cho bộ nhớ *có thể* chưa được khởi tạo. Đọc bộ nhớ chưa khởi tạo là UB, nên ví dụ ghi đủ bốn phần tử trước, rồi mới gọi `assume_init` để khẳng định "giờ thì chúng đã được khởi tạo". Đây là công cụ để xây những cấu trúc như `Vec` mà không phải khởi tạo trước những ô chưa dùng.
@@ -93,6 +102,8 @@ Giờ đây `Vec`, `Box` và các collection khác nhận thêm một tham số 
 - **Cấp phát** chỉ là làm tròn con trỏ "đỉnh" lên bội số của căn chỉnh yêu cầu, rồi cộng thêm kích thước. Không tìm kiếm vùng trống, không khóa — vài lệnh máy.
 - **Giải phóng từng khối** không làm gì cả. Toàn bộ vùng nhớ biến mất cùng lúc khi arena bị hủy.
 - **Hết chỗ** thì trả về `AllocError`. Phương thức `try_reserve` của `Vec` biến lỗi đó thành một `Err` bình thường, thay vì làm sập chương trình — dòng output thứ ba cho thấy điều đó.
+
+{{fig:ch19-bump}}
 
 Và đây là phần đẹp nhất: **lifetime bảo vệ bạn**. Kiểu `Vec<u32, &Bump<4096>>` chứa một tham chiếu tới arena, nên vector không thể sống lâu hơn arena. Trong C++, lỗi kinh điển với arena là giữ một con trỏ tới đối tượng trong arena sau khi arena đã được giải phóng. Trong Rust, lỗi đó bị chặn lúc biên dịch.
 
@@ -129,6 +140,16 @@ Comment `SAFETY` không phải là hình thức. Nó là một *lập luận* m�
 2. Chạy `unsafe_basics` dưới Miri: `cargo +nightly miri run --bin unsafe_basics`. Sau đó cố tình đọc `buf` trước khi ghi đủ bốn phần tử, và xem Miri báo gì.
 3. Thêm `fn reset(&mut self)` cho `Bump` để dùng lại vùng nhớ. Giải thích vì sao nó phải đòi `&mut self` chứ không phải `&self`. (Gợi ý: khi có `&mut self`, không collection nào đang mượn arena.)
 4. Viết một `Allocator` bọc quanh `Global`, đếm số byte đang được dùng, và in thống kê khi chương trình kết thúc.
+
+## Lời giải tham khảo
+
+{{bin:chapter-19/loi_giai_ch19}}
+
+{{out:chapter-19/loi_giai_ch19}}
+
+- **Bài 1.** Lập luận `SAFETY` ngắn vì `&mut` đã hứa gần hết: hợp lệ, căn chỉnh, độc quyền. Trong thực tế hãy dùng `std::mem::swap`.
+- **Bài 3.** `reset` đòi `&mut self`. Mọi thứ cấp phát từ arena đều đang mượn `&self`, nên trình biên dịch chỉ cho gọi `reset` khi không còn ai giữ gì. Bản rút gọn này không cần dòng `unsafe` nào để cho thấy điều đó.
+- **Bài 4.** 832 byte là 100 số `u64` cộng với hộp 32 byte. Cuối chương trình con số về 0: một cách rẻ để kiểm tra rò rỉ trong test.
 
 ## Tóm tắt
 

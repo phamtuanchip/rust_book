@@ -3,6 +3,7 @@ chapter: 18
 title: "Macro: sinh code lúc biên dịch"
 part: 3
 code: code/chapter-18
+summary: "400 hàm sao chép qua lại được thay bằng một bảng 128 dòng. Macro là chương trình chạy trong trình biên dịch, và nên được dùng dè dặt."
 ---
 
 # Chương 18. Macro: sinh code lúc biên dịch
@@ -35,6 +36,8 @@ dinh_nghia_truong! {
 ```
 
 Một dòng cho mỗi trường. Sửa một chỗ, mọi hàm liên quan cập nhật theo. Không thể quên sửa độ dài.
+
+{{fig:ch18-bang}}
 
 Và khi cần trả kết quả giao dịch dưới dạng JSON cho ứng dụng di động, nhóm chỉ thêm một dòng `#[derive(Serialize)]` vào struct — thư viện `serde` sinh ra toàn bộ code chuyển đổi, nhanh như viết tay, mà không cần reflection lúc chạy như Java hay Go. Đó cũng là một macro.
 
@@ -69,6 +72,17 @@ Hãy đi qua ba macro trong ví dụ.
 
 **Hygiene.** Macro của Rust là *hygienic* (vệ sinh): biến `m` khai báo bên trong `ban_do!` không bao giờ va chạm với một biến `m` tình cờ tồn tại ở chỗ gọi macro. Đây là bài học từ macro của C, nơi `#define MAX(a, b) ((a) > (b) ? (a) : (b))` có thể gây ra những lỗi kinh điển khi đối số có tác dụng phụ hoặc khi tên biến trùng nhau. Macro của C là thay thế văn bản thuần túy; macro của Rust hiểu cấu trúc cú pháp.
 
+**Đọc một macro lạ như thế nào.** Ba ký hiệu là đủ để đọc phần lớn `macro_rules!`:
+
+| Viết | Đọc là |
+|---|---|
+| `$x:expr` | nhận một biểu thức, gọi nó là `x` |
+| `$( ... ),*` | lặp lại không hoặc nhiều lần, cách nhau bởi dấu phẩy |
+| `$( ... )+` | lặp lại ít nhất một lần |
+| `$(,)?` | có thể có thêm một dấu phẩy cuối |
+
+Quy tắc cần nhớ khi viết: biến bắt được trong một cặp `$(...)*` chỉ dùng được trong một cặp `$(...)*` ở phần thân. Số lần lặp ở hai nơi phải khớp nhau.
+
 ### 3. Macro thủ tục
 
 Macro thủ tục (*procedural macro*) mạnh hơn nhiều: chúng là những **hàm Rust thật**, nhận một luồng token làm đầu vào và trả về một luồng token khác. Bên trong, bạn có thể làm bất cứ điều gì — phân tích cú pháp phức tạp, đọc file, thậm chí kết nối mạng. Có ba loại:
@@ -89,6 +103,8 @@ Ba thư viện gần như luôn đi cùng nhau khi viết macro thủ tục:
 
 Khi đầu vào không hợp lệ — ví dụ ai đó dùng `#[derive(MoTa)]` trên một enum trong khi macro chỉ hỗ trợ struct — macro trả về lỗi bằng `syn::Error::to_compile_error()`. Người dùng nhận được một thông báo lỗi trỏ đúng vào code của *họ*, như một lỗi biên dịch thông thường, chứ không phải một panic khó hiểu từ bên trong macro.
 
+{{fig:ch18-derive}}
+
 ### 4. `cfg_select!` (Rust 1.95)
 
 Code đa nền tảng thường cần chọn cách cài đặt khác nhau cho Windows, Linux, macOS. Trước đây, bạn phải viết nhiều khối `#[cfg(...)]` với điều kiện phủ định cẩn thận để chúng không chồng lấn, hoặc dùng crate `cfg-if`. Từ **Rust 1.95**, thư viện chuẩn có `cfg_select!`:
@@ -107,9 +123,7 @@ Nó hoạt động như một `match` trên cấu hình biên dịch: chọn nh�
 
 Hiểu thứ tự các giai đoạn trong trình biên dịch giúp bạn hiểu giới hạn của macro:
 
-```text
-phân tích token → MỞ RỘNG MACRO → phân giải tên → kiểm tra kiểu → borrow check → sinh mã
-```
+{{fig:ch18-giai-doan}}
 
 Macro chạy **trước** kiểm tra kiểu. Điều này có nghĩa là macro không biết kiểu của bất kỳ biểu thức nào — nó chỉ thấy token. Một derive macro nhìn thấy struct `struct A { x: MyType }` và biết có một trường tên `x` với kiểu được *viết* là `MyType`, nhưng không biết `MyType` là gì, có cài trait nào. Đó là lý do derive macro thường sinh ra code có trait bound (`where MyType: Serialize`) và để trình biên dịch kiểm tra sau.
 
@@ -147,6 +161,18 @@ Macro tốt nhất là macro **loại bỏ những thứ lặp lại mà generic
 3. Mở rộng derive `MoTa` để sinh thêm `fn ten_truong() -> &'static [&'static str]` trả về danh sách tên các trường.
 4. Dùng `cfg_select!` chọn đường dẫn thư mục cấu hình mặc định theo hệ điều hành.
 5. Viết phiên bản thu nhỏ của `dinh_nghia_truong!` cho 5 trường ISO 8583, sinh ra một struct và một hàm `doc(du_lieu: &[u8]) -> Result<Self, Loi>`.
+
+## Lời giải tham khảo
+
+Phần đáng đọc nhất là bài 5: bản thu nhỏ của `dinh_nghia_truong!`. Một macro phụ, `doc_truong!`, biết cách đọc từng loại trường; macro chính chỉ việc lặp qua bảng.
+
+{{bin:chapter-18/loi_giai_ch18}}
+
+{{out:chapter-18/loi_giai_ch18}}
+
+- **Bài 2.** `stringify!` biến tên biến thể thành chuỗi ngay lúc biên dịch. Thêm một biến thể mới thì `ten()` và `TAT_CA` tự cập nhật.
+- **Bài 3.** Trong `quote!`, dùng phép lặp `#(...)*` với vector `truong` đã có sẵn: `pub fn ten_truong() -> &'static [&'static str] { &[#(#truong),*] }`.
+- **Bài 5.** Thứ tự `let` trong `doc` chính là thứ tự các dòng của bảng. Vì mỗi lần đọc dùng `?`, dữ liệu bị cắt cụt cho ra lỗi có *tên trường*, không phải một panic vượt biên.
 
 ## Tóm tắt
 

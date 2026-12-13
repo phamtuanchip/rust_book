@@ -1,0 +1,5 @@
+bai 1: Some(42) va None
+bai 2: /home/minh/tai_lieu
+bai 3: con song sau khi ra khoi ham? true
+bai 3: sau khi cat vong? false
+bai 4: /home/minh

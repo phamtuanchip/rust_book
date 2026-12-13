@@ -3,6 +3,7 @@ chapter: 14
 title: "Smart pointer: Box, Rc, Arc, Cell, RefCell"
 part: 3
 code: code/chapter-14
+summary: "Khi một giá trị cần nhiều chủ, hoặc cần sửa qua tham chiếu chia sẻ. Mỗi sự nới lỏng đều có giá, và giá được ghi ngay trong kiểu."
 ---
 
 # Chương 14. Smart pointer: Box, Rc, Arc, Cell, RefCell
@@ -38,6 +39,12 @@ Câu trả lời là `Arc<CauHinh>`. Chương này giải thích nó cùng nhữ
 
 Ví dụ gồm bốn phần: một cây biểu thức dùng `Box`, một cây thư mục dùng `Rc` và `Weak`, minh họa `RefCell` và `Cell`, và các API `map` mới. Ta sẽ đi qua từng loại smart pointer.
 
+{{fig:ch14-chon}}
+
+:::nho Smart pointer là gì?
+Là một struct *hành xử như con trỏ* (cài `Deref`, nên bạn viết `b.phuong_thuc()` như thể cầm chính giá trị) và *sở hữu* thứ nó trỏ tới (cài `Drop`, nên tự dọn dẹp). `String` và `Vec` cũng là smart pointer theo nghĩa này, chỉ là bạn đã dùng chúng từ chương 1.
+:::
+
 ### 2. `Box<T>` — một chủ, dữ liệu trên heap
 
 `Box<T>` là smart pointer đơn giản nhất: nó đặt một giá trị lên heap, và bản thân nó chỉ là một con trỏ trên stack. Khi `Box` bị drop, nó giải phóng vùng heap. Chỉ có một chủ, đúng như quy tắc thông thường. Vậy tại sao cần nó?
@@ -71,6 +78,8 @@ Lời giải là `Weak<T>`: một tham chiếu *không giữ sống* đối tư�
 
 Trong output, dòng `Rc strong(goc)=1 weak(goc)=1 strong(home)=2` cho thấy chính xác điều đó: nút gốc chỉ được biến `goc` giữ mạnh (1), và được con `home` trỏ ngược bằng `Weak` (1). Nút `home` được giữ mạnh bởi biến `home` và bởi danh sách con của `goc` (2).
 
+{{fig:ch14-cay}}
+
 ### 4. Interior mutability: dời kiểm tra mượn sang lúc chạy
 
 Đôi khi bạn cần sửa một giá trị chỉ qua tham chiếu chia sẻ `&T`. Ví dụ phổ biến nhất là `Rc<T>` vừa nói: mọi chủ chỉ có `&T`. Rust cho phép điều này qua một nhóm kiểu gọi chung là *interior mutability* — khả năng thay đổi "từ bên trong". Chúng không phá quy tắc mượn, mà **kiểm tra nó lúc chạy** thay vì lúc biên dịch.
@@ -87,6 +96,8 @@ Trong output, dòng `Rc strong(goc)=1 weak(goc)=1 strong(home)=2` cho thấy ch�
 
 **`RefCell<T>`** cho phép lấy tham chiếu vào bên trong qua `borrow()` (chia sẻ) và `borrow_mut()` (độc quyền). Nó giữ một bộ đếm nhỏ ghi lại hiện có bao nhiêu người đang mượn, và áp dụng *đúng* quy tắc mượn của chương 5 — nhưng lúc chạy. Nếu bạn gọi `borrow_mut()` trong khi vẫn còn một `borrow()` đang sống, chương trình **panic**. Phiên bản `try_borrow_mut()` trả về `Err` thay vì panic, như ví dụ minh họa.
 
+{{fig:ch14-refcell}}
+
 Đây là một sự đánh đổi thật sự. Bạn được linh hoạt hơn — có thể thiết kế những cấu trúc mà borrow checker tĩnh không chấp nhận — nhưng lỗi mượn trở thành lỗi lúc chạy thay vì lỗi biên dịch. Quy tắc thực tế: giữ phạm vi của mỗi `borrow()` ngắn nhất có thể, và đừng bao giờ giữ một `borrow()` trong khi gọi một hàm khác mà bạn không chắc nó có `borrow_mut()` cùng ô hay không.
 
 ### 5. `Arc<T>` — `Rc` cho đa luồng
@@ -97,15 +108,23 @@ Trong output, dòng `Rc strong(goc)=1 weak(goc)=1 strong(home)=2` cho thấy ch�
 
 Điều thú vị: trình biên dịch **không cho phép** bạn gửi một `Rc` sang luồng khác. `Rc` không cài `Send`, nên `thread::spawn` với closure chứa `Rc` sẽ không biên dịch. Bạn không thể vô tình dùng `Rc` không nguyên tử trong ngữ cảnh đa luồng.
 
+**Đọc những kiểu lồng nhau từ trong ra ngoài.** `Arc<Mutex<HashMap<u64, GiaoDich>>>` trông đáng sợ, nhưng mỗi lớp trả lời đúng một câu hỏi:
+
+| Lớp | Câu hỏi nó trả lời |
+|---|---|
+| `HashMap<u64, GiaoDich>` | Dữ liệu là gì? |
+| `Mutex<...>` | Ai được sửa, vào lúc nào? Một luồng, khi giữ khóa. |
+| `Arc<...>` | Ai giữ nó sống? Mọi luồng đang cầm một bản sao con trỏ. |
+
+Thứ tự ngược lại, `Mutex<Arc<T>>`, cũng hợp lệ nhưng có nghĩa khác: khóa bảo vệ *con trỏ*, tức là bạn có thể thay cả khối dữ liệu bằng khối mới. Đó chính là cách nạp lại cấu hình mà không dừng dịch vụ: luồng xử lý khóa trong chớp mắt để `Arc::clone` bản hiện tại, rồi đọc thoải mái ngoài khóa.
+
 ### 6. Mới ở 1.100: `Box::map`, `Rc::map`, `Arc::map`
 
 `Box::map(b, f)` biến một `Box<T>` thành `Box<U>` bằng cách áp dụng hàm `f` lên giá trị bên trong. Điểm đặc biệt: khi `T` và `U` có cùng kích thước và căn chỉnh bộ nhớ, nó **dùng lại** vùng heap đã cấp phát, thay vì giải phóng vùng cũ rồi cấp phát vùng mới. `Rc::map` và `Arc::map` làm tương tự khi con trỏ là duy nhất (bộ đếm bằng 1). Đây là những tối ưu nhỏ, nhưng trong một đường xử lý nóng biến đổi hàng triệu giá trị trên heap, tránh được một cặp cấp phát–giải phóng cho mỗi giá trị là đáng kể.
 
 ## Góc chuyên sâu: `Rc` nằm trong bộ nhớ thế nào
 
-```text
-Rc<T> (8 byte, trên stack)  ──►  heap: [ strong: usize | weak: usize | T ]
-```
+{{fig:ch14-rc}}
 
 `Rc::new` cấp phát một khối duy nhất chứa hai bộ đếm và giá trị. `Rc::clone` chỉ tăng `strong`. Khi `strong` về 0, giá trị `T` bị drop (destructor chạy), nhưng khối nhớ chưa được giải phóng nếu còn `Weak` — vì những `Weak` đó cần đọc bộ đếm để biết đối tượng đã chết. Khi cả `weak` cũng về 0, khối nhớ mới được trả về bộ cấp phát. `Arc` có cấu trúc giống hệt, chỉ khác là hai bộ đếm có kiểu `AtomicUsize`.
 
@@ -124,6 +143,16 @@ So sánh với `std::shared_ptr` của C++: `shared_ptr` *luôn* dùng bộ đ�
 2. Viết hàm in đường dẫn đầy đủ của một nút trong cây thư mục — ví dụ `/home/minh/tai_lieu` — bằng cách đi ngược lên qua `Weak`.
 3. Cố ý tạo vòng `Rc` giữa hai nút. Sau khi ra khỏi phạm vi, giữ lại một `Weak` tới một trong hai và kiểm tra `upgrade()` — đối tượng còn sống không?
 4. Viết lại cây thư mục bằng arena: một `Vec<Nut>` và chỉ số `usize` thay cho `Rc` và `Weak`. So sánh độ phức tạp của hai cách.
+
+## Lời giải tham khảo
+
+{{bin:chapter-14/loi_giai_ch14}}
+
+{{out:chapter-14/loi_giai_ch14}}
+
+- **Bài 1.** Toán tử `?` trên `Option` làm `None` tự lan lên. `checked_div` trả `None` cho cả hai trường hợp nguy hiểm: chia cho 0 và `i64::MIN / -1`.
+- **Bài 3.** Ra khỏi hàm, không còn biến nào giữ hai nút, nhưng `upgrade()` vẫn trả `Some`: chúng giữ nhau sống. Cắt một cạnh của vòng là đủ để cả hai được giải phóng.
+- **Bài 4.** Bản arena ngắn hơn, không có `RefCell`, và các nút nằm liền nhau trong bộ nhớ. Cái giá: xóa một nút ở giữa phải có chiến lược riêng, vì chỉ số của các nút khác không được đổi.
 
 ## Tóm tắt
 

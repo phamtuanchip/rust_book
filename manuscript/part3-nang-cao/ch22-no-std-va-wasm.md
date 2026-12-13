@@ -3,6 +3,7 @@ chapter: 22
 title: "no_std, nhúng và WebAssembly"
 part: 3
 code: code/chapter-22
+summary: "Từ máy POS 64 KB tới trình duyệt web: cùng một thư viện, cùng một bộ test, không cần hệ điều hành."
 ---
 
 # Chương 22. no_std, nhúng và WebAssembly
@@ -26,6 +27,8 @@ Khi nhà sản xuất chip ra dòng vi điều khiển mới và công ty quyế
 
 Câu trả lời là có — và còn hơn thế: **chính thư viện xử lý bộ đệm vòng đó, viết một lần bằng Rust `no_std`, được dùng cả trong firmware, trong dịch vụ máy chủ, và trong trang web quản trị chạy bằng WebAssembly**. Một bộ test, một cài đặt, ba môi trường. Và khi bộ đệm đầy, nó trả về lỗi — không có cách nào để nó ghi đè lên khóa mã hóa.
 
+{{fig:ch22-mot-thu-vien}}
+
 ## Kiến thức
 
 ### 1. Ba tầng của thư viện chuẩn
@@ -46,6 +49,8 @@ Câu trả lời là có — và còn hơn thế: **chính thư viện xử lý 
 
 Đặt `#![no_std]` ở đầu một crate có nghĩa là crate đó chỉ liên kết với `core`. Thêm `extern crate alloc;` nếu bạn có heap.
 
+{{fig:ch22-ba-tang}}
+
 ### 2. Thư viện no_std
 
 {{code:chapter-22/src/lib.rs}}
@@ -55,6 +60,8 @@ Thư viện chứa ba thứ, mỗi thứ minh họa một kỹ thuật quan tr�
 **`VongDem<T, N>` — bộ đệm vòng kích thước cố định.** Tham số `N` là một **const generic**: một giá trị (không phải một kiểu) được biết lúc biên dịch. `VongDem<u16, 4>` và `VongDem<u16, 64>` là hai kiểu khác nhau, mỗi kiểu có kích thước cố định và nằm trọn trên stack hoặc trong vùng nhớ tĩnh — không có cấp phát động nào. Chính đây là bộ đệm giao dịch chờ gửi trong máy POS mới.
 
 Điểm quan trọng nhất là phương thức `day`: khi bộ đệm đầy, nó trả về `Err(x)` — trả lại phần tử cho người gọi, kèm thông báo rằng không còn chỗ. Không ghi đè, không cấp phát thêm, không panic. Người gọi *buộc phải* quyết định làm gì: bỏ giao dịch cũ nhất, từ chối giao dịch mới, hay hiển thị cảnh báo cho thu ngân. Lỗi đè khóa mã hóa của bản C không thể xảy ra, vì không có đường nào trong code dẫn tới việc ghi ra ngoài mảng.
+
+{{fig:ch22-vong}}
 
 **`crc8` — một `const fn`.** CRC là một phép kiểm tra lỗi đơn giản, dùng để phát hiện dữ liệu bị hỏng khi truyền qua đường dây. Hàm được khai báo là `const fn`, nghĩa là nó có thể được gọi **lúc biên dịch**. Khi bạn viết `const CRC_HELLO: u8 = crc8(b"123456789");`, trình biên dịch chạy hàm và chỉ lưu kết quả vào file nhị phân. Firmware không tốn một chu kỳ CPU nào để tính nó.
 
@@ -105,6 +112,10 @@ Hệ sinh thái nhúng của Rust đã trưởng thành đáng kể:
 
 Một cột mốc quan trọng là **Ferrocene** của Ferrous Systems — một bộ công cụ Rust đạt chứng nhận an toàn chức năng theo ISO 26262 (ô tô) và IEC 61508 (công nghiệp). Chứng nhận này là điều kiện bắt buộc để dùng một ngôn ngữ trong hệ thống phanh, túi khí hay thiết bị y tế. Nó mở cánh cửa cho Rust vào những ngành mà trước đây chỉ C và Ada được phép.
 
+:::thuc-te Test trên máy tính, chạy trên máy POS
+Vì `VongDem` và `crc8` không biết gì về phần cứng, toàn bộ test của chúng chạy bằng `cargo test` trên laptop, trong chưa tới một giây. Chỉ lớp mỏng nói chuyện với chân chip mới cần bo mạch thật. Nhóm firmware trước đây phải nạp chip cho mỗi lần thử; giờ họ chỉ nạp khi logic đã xanh.
+:::
+
 ### 5. WebAssembly
 
 WebAssembly (wasm) là một định dạng mã máy ảo chạy trong trình duyệt với tốc độ gần với mã gốc, và ngày càng nhiều bên ngoài trình duyệt. Rust là một trong những ngôn ngữ phổ biến nhất để viết WebAssembly, vì một lý do đơn giản: nó không có bộ thu gom rác hay runtime phải nhúng theo. Một module Go hay C# biên dịch sang wasm phải mang theo cả runtime của ngôn ngữ, thường vài megabyte. Một module Rust chỉ chứa đúng code bạn viết — thường vài chục kilobyte.
@@ -154,6 +165,16 @@ Có một chi tiết ít người để ý: thông báo panic chứa chuỗi đ�
 3. Biên dịch `chapter-22` cho target `wasm32-unknown-unknown` bằng `cargo build --target ...` và kiểm tra kích thước file kết quả.
 4. Viết firmware nháy đèn LED bằng Embassy cho một bo mạch bạn có — Raspberry Pi Pico 2, STM32 hay ESP32-C3.
 5. Thêm một chính sách "ghi đè phần tử cũ nhất" cho `VongDem` như một phương thức *riêng biệt*, tên rõ ràng, để người gọi phải chủ động chọn hành vi đó.
+
+## Lời giải tham khảo
+
+{{bin:chapter-22/loi_giai_ch22}}
+
+{{out:chapter-22/loi_giai_ch22}}
+
+- **Bài 1.** `peek` trả `(self.so > 0).then(|| &self.du_lieu[self.dau])`. `iter` trả `(0..self.so).map(|i| &self.du_lieu[(self.dau + i) % N])`. Cả hai chỉ dùng `core`.
+- **Bài 2.** Bảng được tính *lúc biên dịch* và nằm trong vùng chỉ đọc. Khối `const { assert!(...) }` biến giá trị kiểm tra chuẩn của CRC-8 thành điều kiện biên dịch: sửa hỏng hàm là không build được firmware.
+- **Bài 5.** Hàm `day_ghi_de` viết được hoàn toàn từ API công khai, và trả về phần tử bị bỏ để người gọi còn ghi log. Sự mất mát vẫn xảy ra, nhưng không còn âm thầm.
 
 ## Tóm tắt
 

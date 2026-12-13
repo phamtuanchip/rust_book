@@ -1,6 +1,7 @@
 ---
 title: "Phần 3 — Nâng cao: khi Rust gặp hệ thống thật"
 intro: true
+summary: "Dịch vụ thật với hàng chục nghìn kết nối: đồng thời, async, unsafe, FFI, hiệu năng và máy POS 64 KB."
 ---
 
 # Phần 3 — Nâng cao: khi Rust gặp hệ thống thật

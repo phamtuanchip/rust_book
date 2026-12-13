@@ -3,6 +3,7 @@ chapter: 15
 title: "Lập trình đồng thời không sợ hãi"
 part: 3
 code: code/chapter-15
+summary: "Con ma tối thứ Sáu là một data race. Trong Rust, đoạn code sinh ra nó không biên dịch được."
 ---
 
 # Chương 15. Lập trình đồng thời không sợ hãi
@@ -24,6 +25,8 @@ Sau ba tuần, Minh tìm ra nguyên nhân: hai goroutine cùng cập nhật mộ
 
 Đây là định nghĩa của **data race**: hai luồng truy cập cùng một vùng nhớ, ít nhất một bên ghi, mà không có đồng bộ. Đó là loại lỗi tệ nhất trong lập trình: không tái hiện được, biến mất khi bạn quan sát nó (vì quan sát làm thay đổi thời điểm), và xuất hiện lại trên production lúc tải cao nhất.
 
+{{fig:ch15-race}}
+
 Trong Rust, đoạn code "tối ưu" kia không biên dịch được. Không phải vì có công cụ phân tích nào chạy thêm, mà vì trong Rust, **dữ liệu được bảo vệ nằm bên trong mutex** — không có cách nào chạm vào nó mà không khóa.
 
 Cần nói rõ: Rust không làm cho lập trình đồng thời trở nên *dễ*. Deadlock vẫn có thể xảy ra. Lỗi logic — xử lý sai thứ tự sự kiện — vẫn có thể xảy ra. Nhưng data race, loại lỗi làm hỏng bộ nhớ một cách âm thầm, thì không.
@@ -42,6 +45,8 @@ Cần nói rõ: Rust không làm cho lập trình đồng thời trở nên *d�
 
 Điều khác biệt quan trọng so với Go: khi bạn gửi một giá trị qua channel trong Rust, **quyền sở hữu được chuyển** sang luồng nhận. Luồng gửi không còn dùng được giá trị đó nữa — trình biên dịch đảm bảo. Trong Go, bạn có thể gửi một con trỏ qua channel rồi tiếp tục sửa đối tượng nó trỏ tới, và có ngay một data race. Trong Rust, điều đó không thể xảy ra.
 
+{{fig:ch15-channel}}
+
 Khi mọi đầu gửi bị drop, vòng lặp `for` trên `rx.iter()` tự kết thúc — không cần tín hiệu "đóng kênh" riêng.
 
 **`Arc<Mutex<T>>`: chia sẻ trạng thái.** Khi nhiều luồng thật sự cần cùng sửa một dữ liệu, ta kết hợp hai thứ từ chương 14 và chương này: `Arc` để nhiều luồng cùng sở hữu, `Mutex` để chỉ một luồng sửa tại một thời điểm.
@@ -50,7 +55,21 @@ Hãy chú ý cách `Mutex` của Rust khác với hầu hết ngôn ngữ khác.
 
 Trong Rust, `Mutex<u64>` **chứa** giá trị `u64` bên trong. Cách duy nhất để chạm vào giá trị là gọi `lock()`, nhận về một `MutexGuard`, và truy cập qua guard đó. Khi guard bị drop — ở cuối phạm vi — khóa tự động mở (RAII, chương 4). Không thể quên khóa, không thể quên mở khóa.
 
+{{fig:ch15-mutex}}
+
 Kết quả trong output: `bo dem = 80000`, đúng bằng 8 luồng nhân 10 000 lần tăng. Không mất lần tăng nào.
+
+:::meo Giữ khóa càng ngắn càng tốt
+Guard mở khóa khi bị drop, và thường là ở *cuối khối*, không phải ngay sau lần dùng cuối. Muốn mở sớm, hãy tạo một khối riêng hoặc gọi `drop(guard)`:
+
+```rust
+let ban_sao = {
+    let g = trang_thai.lock().unwrap();
+    g.tom_tat()              // lấy đúng thứ cần
+};                           // khóa mở ở đây
+gui_qua_mang(&ban_sao);      // việc chậm làm ngoài khóa
+```
+:::
 
 ### 2. `Send` và `Sync`: nền móng vô hình
 
@@ -108,7 +127,26 @@ Mỗi thao tác atomic nhận một tham số `Ordering`. Đây là một trong 
 
 Ví dụ kinh điển về sai lầm: luồng A ghi dữ liệu vào một bộ đệm, rồi đặt cờ `san_sang = true` bằng `Relaxed`. Luồng B thấy cờ `true` và đọc bộ đệm — nhưng có thể thấy dữ liệu *cũ*, vì `Relaxed` không đảm bảo thao tác ghi bộ đệm "đến trước" thao tác ghi cờ từ góc nhìn của luồng B. Dùng `Release` khi ghi cờ và `Acquire` khi đọc cờ sẽ sửa lỗi này.
 
+{{fig:ch15-release}}
+
 Lời khuyên thực tế: **nếu không chắc, hãy dùng `Mutex`**. Mutex trong Rust rất nhanh khi không có tranh chấp, và đúng một cách hiển nhiên. Viết cấu trúc dữ liệu lock-free đúng là việc cực kỳ khó, ngay cả với chuyên gia. Nếu bạn thật sự cần, hãy đọc *Rust Atomics and Locks* của Mara Bos — trưởng nhóm thư viện chuẩn Rust — trước khi bắt đầu. Cuốn sách được đọc miễn phí trực tuyến.
+
+### 5. Chọn công cụ nào?
+
+| Tình huống | Dùng |
+|---|---|
+| Chia một mảng lớn cho các nhân CPU rồi gom kết quả | `thread::scope`, hoặc Rayon (chương 27) |
+| Một bên sản xuất, một bên tiêu thụ | channel |
+| Bộ đếm, cờ dừng | `AtomicU64`, `AtomicBool` |
+| Cấu hình chỉ đọc | `Arc<T>` |
+| Bảng dùng chung, đọc và ghi đều thường xuyên | `Arc<Mutex<T>>` |
+| Bảng dùng chung, đọc áp đảo | `Arc<RwLock<T>>` |
+| Giá trị toàn cục tính một lần | `LazyLock` |
+| Chờ hàng nghìn kết nối mạng | async (chương 16), không phải luồng |
+
+:::thuc-te Phương án đơn giản thường thắng
+Vy từng đề xuất thay `Mutex<HashMap>` của bảng trạng thái bằng một cấu trúc lock-free tìm thấy trên mạng. Chị Lan bảo đo trước. Kết quả: luồng chờ khóa chưa tới một phần trăm thời gian. Nhóm giữ `Mutex`, và chỉ chia bảng thành nhiều mảnh, mỗi mảnh một khóa, khi số liệu đòi hỏi. Chương 24 kể tiếp câu chuyện này.
+:::
 
 ## Góc chuyên sâu: `Mutex` của Rust chỉ là một số nguyên
 
@@ -120,6 +158,8 @@ Bạn có thể nghĩ mutex là một đối tượng nặng của hệ điều 
 
 - **Giữ `MutexGuard` qua một thao tác chậm** (đọc file, gọi mạng, `sleep`). Mọi luồng khác phải chờ. Lấy dữ liệu cần thiết ra, để guard bị drop sớm, rồi mới làm việc chậm.
 - **Deadlock do khóa hai mutex theo thứ tự khác nhau ở hai nơi.** Luồng 1 khóa A rồi chờ B; luồng 2 khóa B rồi chờ A. Rust không ngăn được điều này. Quy tắc: luôn khóa theo một thứ tự cố định trong toàn bộ chương trình.
+
+{{fig:ch15-deadlock}}
 - **Dùng `std::sync::Mutex` trong code async và giữ nó qua `.await`.** Xem chương 16.
 - **Dùng `Relaxed` cho cờ đồng bộ dữ liệu.** Luồng đọc thấy cờ nhưng chưa thấy dữ liệu. Dùng `Release`/`Acquire`.
 
@@ -130,6 +170,17 @@ Bạn có thể nghĩ mutex là một đối tượng nặng của hệ điều 
 3. Dùng `AtomicU64::update` cài một bộ đếm có trần, không bao giờ vượt quá 1000.
 4. Cố ý tạo deadlock với hai `Mutex` và hai luồng. Rồi sửa bằng thứ tự khóa cố định.
 5. Viết lại "con ma tối thứ Sáu" bằng Rust: một struct trạng thái với hai luồng cập nhật. Thử đọc trường trạng thái mà không khóa. Trình biên dịch nói gì?
+
+## Lời giải tham khảo
+
+{{bin:chapter-15/loi_giai_ch15}}
+
+{{out:chapter-15/loi_giai_ch15}}
+
+- **Bài 1.** Mỗi luồng một bảng riêng thì không ai chờ ai; chỉ có bước gộp là tuần tự. Với một `Mutex` chung, mỗi *từ* phải lấy khóa một lần, và các luồng gần như xếp hàng. Chú ý `.collect()` sau `.map(spawn)`: iterator lười, thiếu nó thì từng luồng được tạo rồi chờ xong mới tới luồng kế tiếp.
+- **Bài 2.** Câu lệnh `let viec = nhan.lock().unwrap().recv();` thả khóa ở dấu chấm phẩy. Nếu viết `while let Ok(viec) = nhan.lock().unwrap().recv()`, guard tạm sống hết thân vòng lặp và cả nhóm thợ chỉ làm được một việc mỗi lúc. Đây là một trong những lỗi tinh vi nhất của người mới.
+- **Bài 4.** Sắp thứ tự khóa theo mã tài khoản. Tổng số dư cuối cùng không đổi, và chương trình luôn kết thúc.
+- **Bài 5.** Không có phương thức nào cho bạn đọc trường mà không khóa: `E0609`, hoặc `E0599`, tùy cách bạn thử. Lỗi của "con ma tối thứ Sáu" không có cú pháp để viết ra.
 
 ## Tóm tắt
 

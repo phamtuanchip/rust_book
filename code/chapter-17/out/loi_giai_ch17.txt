@@ -1,0 +1,5 @@
+bai 2: 362500 dong, 8 byte
+bai 3: doc 3 quy tac bang mot bo dem
+bai 5: ChoQua
+bai 5: ChanLai("vuot 5000000 dong")
+bai 5: ChanLai("qua 10 lan moi gio")

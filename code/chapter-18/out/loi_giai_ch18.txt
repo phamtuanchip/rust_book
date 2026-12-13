@@ -1,0 +1,9 @@
+bai 1: 2 phan tu khac nhau
+bai 2: ["ChoXuLy", "DaThanhToan", "TuChoi"]
+bai 5: truong [2, 3, 4, 11, 39]
+bai 5: Err(ThieuDuLieu("ma_xu_ly"))
+  truong   2 so_the       4000001234567890
+  truong   3 ma_xu_ly     000000
+  truong   4 so_tien      000000250000
+  truong  11 so_vet       000042
+  truong  39 ma_phan_hoi  00

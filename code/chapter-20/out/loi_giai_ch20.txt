@@ -1,0 +1,3 @@
+bai 4: PATH co gia tri? true
+bai 4: None
+bai 5: ma loi 0, -2, -1; ket qua 33

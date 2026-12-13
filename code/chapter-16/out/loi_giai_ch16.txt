@@ -1,0 +1,3 @@
+bai 1: 100 viec xong, cung luc khong qua 10: true
+bai 2: ["KHAN", "thuong 1", "thuong 2"]
+bai 5: Ok(("da thanh toan", 3))
