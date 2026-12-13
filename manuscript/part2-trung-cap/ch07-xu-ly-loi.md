@@ -3,6 +3,7 @@ chapter: 7
 title: "Xử lý lỗi: Result, Option, panic và kiểu never"
 part: 2
 code: code/chapter-07
+summary: "Lỗi nằm ngay trong kiểu trả về, nên không ai quên được nó. Khi nào trả Result, khi nào panic, và làm sao để lỗi tự kể lại câu chuyện của mình."
 ---
 
 # Chương 7. Xử lý lỗi: Result, Option, panic và kiểu never
@@ -71,13 +72,32 @@ match expr {
 
 Phần `From::from(e)` là chìa khóa: lỗi được **tự động chuyển đổi** sang kiểu lỗi của hàm hiện tại, nếu có một cài đặt `From` phù hợp. Đó là lý do trong `main` — hàm trả về `Result<(), Box<dyn Error>>` — ta có thể dùng `?` trên một `Result<CauHinh, LoiCauHinh>`: thư viện chuẩn có sẵn cài đặt chuyển bất kỳ kiểu nào implement `Error` thành `Box<dyn Error>`.
 
+{{fig:ch07-dau-hoi}}
+
 So với Go, nơi mỗi lời gọi hàm có thể lỗi cần ba dòng `if err != nil { return err }`, toán tử `?` gói tất cả vào một ký tự — nhưng vẫn *hiển thị* trong code. Người đọc thấy `?` và biết ngay: "chỗ này có thể thoát sớm vì lỗi".
 
 **Chuyển đổi giữa `Option` và `Result`.** Hàm `doc_so` dùng `find_map` để tìm dòng có khóa cần thiết. Kết quả là một `Option` — có thể không tìm thấy. `.ok_or(LoiCauHinh::ThieuKhoa(khoa))` biến `Option` thành `Result`: `Some(v)` thành `Ok(v)`, `None` thành `Err(...)` với lỗi bạn chỉ định. Sau đó `?` đẩy lỗi lên nếu có.
 
 **Thêm ngữ cảnh cho lỗi.** `.map_err(|e| LoiCauHinh::SaiSo { khoa, nguon: e })` biến `ParseIntError` thành lỗi của chúng ta, và quan trọng hơn, gắn thêm *tên khóa* bị lỗi. Một lỗi "invalid digit found in string" không cho bạn biết gì; một lỗi "'luong' khong phai so: invalid digit found in string" chỉ ngay chỗ cần sửa. Đừng bao giờ để lỗi mất ngữ cảnh trên đường đi lên.
 
+{{fig:ch07-ngu-canh}}
+
 **`?` trên `Option`.** Trong closure của `find_map`, `l.strip_prefix(khoa)?` dùng `?` trên một `Option`: nếu `None`, closure trả về `None` ngay. Cùng một toán tử, hoạt động trên cả hai kiểu.
+
+Khi đọc code Rust của người khác, bạn sẽ gặp một nhóm phương thức lặp đi lặp lại. Chúng chỉ là những `match` được đặt tên:
+
+| Viết | Nghĩa là |
+|---|---|
+| `r.map_err(f)?` | đổi lỗi rồi đẩy lên |
+| `o.ok_or(e)?` | vắng mặt thì coi là lỗi `e` |
+| `o.ok_or_else(\|\| tao_loi())?` | như trên, nhưng chỉ tạo lỗi khi thật sự cần |
+| `r.ok()` | bỏ thông tin lỗi, chỉ giữ "có hay không" |
+| `r.unwrap_or_else(\|e\| ...)` | có lỗi thì tính một giá trị thay thế |
+| `r.inspect_err(\|e\| ghi_log(e))?` | ngó lỗi một cái để ghi log, rồi vẫn đẩy lên |
+
+:::can-than Log *hoặc* trả lỗi, đừng làm cả hai ở mọi tầng
+Nếu mỗi tầng đều ghi log rồi trả lỗi lên, một sự cố sẽ hiện thành năm dòng log giống nhau và người trực đêm tưởng có năm sự cố. Hãy để tầng *xử lý* lỗi ghi log. Các tầng giữa chỉ thêm ngữ cảnh và đẩy lên.
+:::
 
 **`main` trả về `Result`.** Nếu `main` trả về `Err`, Rust in lỗi ra stderr và thoát với mã khác 0 — đúng hành vi mà các script shell và hệ thống CI mong đợi.
 
@@ -92,6 +112,8 @@ So với Go, nơi mỗi lời gọi hàm có thể lỗi cần ba dòng `if err 
 Panic dành cho tình huống **bất biến của chương trình bị vi phạm** — nói cách khác, khi có *bug*. Nó không dành cho những lỗi có thể dự đoán được như người dùng nhập sai hay mạng mất kết nối.
 
 Làm sao phân biệt? Hãy tự hỏi: *"nếu điều này xảy ra, ai phải sửa?"* Nếu câu trả lời là "người dùng phải nhập lại" hoặc "hệ thống phải thử lại", đó là lỗi phục hồi được — dùng `Result`. Nếu câu trả lời là "lập trình viên phải sửa code", đó là bug — `panic!` là hợp lý.
+
+{{fig:ch07-chon}}
 
 Một vài quy tắc thực dụng:
 
@@ -161,6 +183,18 @@ Có một điểm cần lưu ý: vì `Result<T, E>` phải đủ lớn để ch�
 3. Viết `fn chuan_hoa(s: &str) -> Result<String, !>` và gọi nó mà không có nhánh `Err`.
 4. Thêm `panic = "abort"` vào profile release, chạy lại `panic_demo`. So sánh output và mã thoát.
 5. Lấy một hàm Go (hoặc C) có nhiều chỗ kiểm tra lỗi từ dự án của bạn, viết lại bằng Rust với `?` và kiểu lỗi riêng. Bạn có phát hiện chỗ nào bản gốc quên kiểm tra không?
+
+## Lời giải tham khảo
+
+Lời giải dưới đây tự viết một bản thu nhỏ của `anyhow::Context` chỉ bằng thư viện chuẩn. Đọc nó, bạn sẽ thấy crate nổi tiếng ấy không có phép màu nào: một trait mở rộng cho `Result`, và một struct giữ lỗi gốc trong `source()`.
+
+{{bin:chapter-07/loi_giai_ch07}}
+
+{{out:chapter-07/loi_giai_ch07}}
+
+- **Bài 1.** Với `thiserror`, phần `impl Display` và `impl Error` biến mất, còn lại enum và mỗi biến thể một dòng `#[error("...")]`. Mã sinh ra tương đương bản viết tay.
+- **Bài 3.** `let Ok(s) = chuan_hoa(...);` không cần `else`, vì trình biên dịch biết nhánh `Err` không thể xảy ra.
+- **Bài 4.** Với `panic = "abort"`, thông báo lỗi vẫn được in, nhưng không có destructor nào chạy. Mã thoát không còn là 101 mà là mã của hệ điều hành cho tiến trình bị hủy (trên Linux là 134, ứng với SIGABRT).
 
 ## Tóm tắt
 

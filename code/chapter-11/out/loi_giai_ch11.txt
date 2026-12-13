@@ -1,0 +1,6 @@
+bai 1: {"An": 150, "Binh": 80, "Chi": 350}
+bai 2: 478361013020
+bai 3: 24
+bai 4: true
+bai 5: Ok([100, 250])
+bai 5: Err(ParseIntError { kind: InvalidDigit })

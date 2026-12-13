@@ -3,6 +3,7 @@ chapter: 9
 title: "Generic và trait"
 part: 2
 code: code/chapter-09
+summary: "Không có kế thừa lớp, và đó là một sự giải thoát. Trait mô tả hành vi, generic dùng hành vi ấy cho mọi kiểu mà không mất tốc độ."
 ---
 
 # Chương 9. Generic và trait
@@ -22,16 +23,7 @@ Công ty của Minh kết nối với mười hai ngân hàng đối tác. Mỗi
 
 Phiên bản Java cũ của lớp xử lý được tổ chức theo cây kế thừa cổ điển:
 
-```text
-AbstractBankAdapter
- └── AbstractIso8583Adapter
-      ├── AbstractBcdAmountAdapter
-      │    ├── BankAAdapter
-      │    └── BankBAdapter
-      │         └── BankBV2Adapter     (BankB đổi định dạng năm 2021)
-      └── AbstractAsciiAmountAdapter
-           └── ...
-```
+{{fig:ch09-ke-thua}}
 
 Sáu tầng. Muốn biết `BankBV2Adapter` phân tích số tiền thế nào, bạn phải đọc ngược lên qua bốn lớp cha, mỗi lớp ghi đè vài phương thức của lớp trên. Một lần, có người sửa một phương thức trong `AbstractIso8583Adapter` để xử lý lỗi của ngân hàng A, và vô tình làm hỏng ngân hàng F — vì F kế thừa phương thức đó qua một nhánh khác mà không ai nhớ.
 
@@ -77,6 +69,8 @@ Thư viện chuẩn định nghĩa rất nhiều trait mà bạn sẽ gặp liê
 
 **Orphan rule.** Bạn được phép viết `impl Trait for Kieu` khi *hoặc* trait *hoặc* kiểu thuộc về crate của bạn. Bạn có thể cài `Display` (trait của thư viện chuẩn) cho `Vuong` (kiểu của bạn), và cài `HinhHoc` (trait của bạn) cho `f64` (kiểu của thư viện chuẩn). Nhưng bạn không thể cài `Display` cho `Vec<i32>` — cả hai đều không thuộc về bạn. Quy tắc này nghe có vẻ hạn chế, nhưng nó ngăn một tình huống tồi tệ: hai crate khác nhau cùng cài cùng một trait cho cùng một kiểu theo hai cách khác nhau, và chương trình của bạn không biết dùng cách nào.
 
+{{fig:ch09-orphan}}
+
 ### 3. Generic và trait bound
 
 ```rust
@@ -118,13 +112,30 @@ Tương tự, `impl<T: Display> Vec2<T> { fn in_dep ... }` thêm phương thức
 
 Trong ví dụ, `tong_dien_tich(&[&v, &t])` nhận `&[&dyn HinhHoc]`. Vì sao không dùng generic? Vì một slice phải chứa các phần tử *cùng kiểu*, mà `Vuong` và `Tron` là hai kiểu khác nhau, chỉ có chung trait `HinhHoc`. `&dyn HinhHoc` là một "tham chiếu tới thứ gì đó cài `HinhHoc`, kiểu cụ thể chỉ biết lúc chạy". Mỗi lời gọi `dien_tich` sẽ tra một bảng phương thức (*vtable*) để tìm hàm đúng — giống phương thức ảo trong C++ hay mọi lời gọi phương thức trong Java.
 
+{{fig:ch09-goi-ham}}
+
 Còn `day_chan` trả về `impl Iterator<Item = u32>`. Kiểu thật của giá trị trả về là một thứ dài dòng như `Filter<Range<u32>, {closure}>` — thậm chí không thể viết ra được, vì closure không có tên. `impl Iterator` cho phép bạn nói "tôi trả về một iterator các `u32`", trong khi trình biên dịch vẫn biết kiểu chính xác và tối ưu đầy đủ.
 
 Trong thư viện thẻ của nhóm Minh, hàm phân tích chính là generic — `fn phan_tich<D: DinhDangNganHang>(du_lieu: &[u8]) -> Result<GiaoDich, Loi>` — vì mỗi luồng xử lý biết trước nó làm việc với ngân hàng nào, và hiệu năng là quan trọng. Còn bảng định tuyến chọn ngân hàng theo mã BIN thì chứa `Box<dyn DinhDangNganHang>`, vì danh sách ngân hàng được nạp từ cấu hình lúc chạy. Chương 17 sẽ đi sâu vào `dyn`.
 
+:::meo Chưa biết chọn gì thì chọn `&impl Trait`
+Đọc dễ nhất, nhanh nhất, và đổi sang `<T: Trait>` hay `&dyn Trait` sau này chỉ là sửa chữ ký hàm. Chỉ chuyển sang `dyn` khi bạn cần *nhiều kiểu trong cùng một danh sách* hoặc khi kiểu chỉ được quyết định lúc chạy, ví dụ theo file cấu hình.
+:::
+
+### 5. Associated type hay tham số generic?
+
+Đến chương 11 bạn sẽ gặp `trait Iterator { type Item; ... }`. Vì sao không viết `trait Iterator<T>`? Câu hỏi để chọn rất đơn giản: *một kiểu có thể cài trait này mấy lần?*
+
+- `Vec<String>` chỉ duyệt ra **một** loại phần tử. Khi chỉ có một câu trả lời, dùng *associated type*: `type Item = String;`.
+- `u64` có thể được tạo từ `u8`, từ `u32`, từ `bool`. Khi có nhiều câu trả lời, dùng *tham số generic*: `impl From<u8> for u64`, `impl From<u32> for u64`.
+
+Phép cộng trong ví dụ dùng cả hai: `trait Add<Rhs> { type Output; }`. Bạn có thể cộng với nhiều loại vế phải, nhưng với mỗi loại chỉ có một kiểu kết quả.
+
 ## Góc chuyên sâu: monomorphization
 
 Khi bạn gọi `lon_nhat(&[3, 9, 2])` và `lon_nhat(&[1.5, -2.0])`, trình biên dịch Rust sinh ra **hai hàm riêng biệt**: `lon_nhat::<i32>` và `lon_nhat::<f64>`. Mỗi bản được tối ưu riêng, như thể bạn viết tay hai hàm cho hai kiểu. Quá trình này gọi là *monomorphization* — biến một hàm đa hình thành nhiều hàm đơn hình.
+
+{{fig:ch09-don-hinh}}
 
 Kết quả: generic trong Rust không có chi phí lúc chạy. Không có boxing, không có kiểm tra kiểu, không có lời gọi gián tiếp. So sánh với Java, nơi generic dùng *type erasure*: `List<Integer>` thực chất là `List<Object>`, mỗi số nguyên phải được đóng hộp thành một đối tượng `Integer` trên heap, và mỗi lần lấy ra phải ép kiểu.
 
@@ -156,6 +167,15 @@ Hàm `doc_file` nhận được mọi thứ có thể coi như đường dẫn (
 3. Cài `Mul<f64>` cho `Vec2<f64>` (nhân vô hướng) và `Neg` (đổi dấu).
 4. Viết trait `MoTa` có phương thức mặc định `fn mo_ta(&self) -> String` dựa trên `Debug`, rồi cài nó cho *mọi* `T: Debug` chỉ bằng một dòng (gợi ý: *blanket impl*, chương 17).
 5. Thiết kế trait `DinhDangNganHang` với các phương thức `ma_bin(&self) -> &str`, `doc_so_tien(&self, du_lieu: &[u8]) -> Result<u64, LoiPhanTich>`, và một phương thức mặc định `kiem_tra_do_dai`. Cài nó cho hai ngân hàng giả định có định dạng số tiền khác nhau.
+
+## Lời giải tham khảo
+
+{{bin:chapter-09/loi_giai_ch09}}
+
+{{out:chapter-09/loi_giai_ch09}}
+
+- **Bài 4.** `impl<T: Debug> MoTa for T {}` là *blanket impl*: một dòng cài trait cho mọi kiểu thỏa điều kiện. Thư viện chuẩn dùng đúng cách này để mọi kiểu có `Display` đều có sẵn `.to_string()`.
+- **Bài 5.** Hai ngân hàng không biết gì về nhau. Phần kiểm tra độ dài dùng chung nằm trong phương thức mặc định của trait, và nó chỉ dựa vào những gì trait hứa (`do_dai`), không dựa vào trường dữ liệu của ai. Thêm ngân hàng thứ mười ba là thêm một struct, không sửa dòng nào đang chạy.
 
 ## Tóm tắt
 

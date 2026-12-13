@@ -3,6 +3,7 @@ chapter: 12
 title: "Module, crate và workspace"
 part: 2
 code: code/chapter-12
+summary: "Mọi thứ là riêng tư cho đến khi có lý do để công khai. Cách chia code để sáu tháng sau vẫn còn dám sửa."
 ---
 
 # Chương 12. Module, crate và workspace
@@ -31,6 +32,8 @@ Ba khái niệm này thường bị dùng lẫn lộn, nhưng chúng khác nhau 
 - **Package** là một thư mục có file `Cargo.toml`. Một package chứa tối đa một thư viện (gốc là `src/lib.rs`) và bao nhiêu binary cũng được (`src/main.rs` và các file trong `src/bin/`).
 - **Crate** là một **đơn vị biên dịch**: một cây module có gốc là `lib.rs` hoặc một file binary. Một package có thư viện và ba binary sẽ tạo ra bốn crate. Khi nói "thêm crate `serde`", người ta thường nói tới crate thư viện của package `serde`.
 - **Module** là một không gian tên bên trong crate, khai báo bằng `mod ten;` (nội dung nằm ở file khác) hoặc `mod ten { ... }` (nội dung ngay tại chỗ).
+
+{{fig:ch12-ba-khai-niem}}
 
 ### 2. Một ví dụ có cấu trúc
 
@@ -110,6 +113,12 @@ Lưu ý: tên package có dấu gạch ngang (`chapter-29`) được dùng trong
 
 Thư viện thẻ của nhóm Minh được tổ chức thành một workspace bốn crate: `the-core` (kiểu dữ liệu và phân tích, không phụ thuộc gì bên ngoài), `the-ngan-hang` (định dạng của từng ngân hàng, phụ thuộc `the-core`), `the-ffi` (giao diện C cho các dịch vụ cũ, chương 20), và `the-cli` (công cụ dòng lệnh để kiểm tra file sao kê). Khi sửa định dạng một ngân hàng, chỉ `the-ngan-hang` và những crate phụ thuộc nó phải biên dịch lại.
 
+{{fig:ch12-the}}
+
+:::thuc-te Quy tắc mũi tên đi xuống
+Nhóm treo hình trên lên tường và giữ một luật: mũi tên chỉ được đi xuống. `the-core` không được biết ngân hàng nào tồn tại. Có lần Vy cần một hàm của `the-ngan-hang` ngay trong `the-core`; Cargo từ chối vì vòng phụ thuộc. Hóa ra hàm ấy vốn không thuộc về ngân hàng nào cả, và chỗ đúng của nó là `the-core`. Trình biên dịch vừa làm công việc của một kiến trúc sư.
+:::
+
 ### 6. Feature flag
 
 Feature cho phép người dùng thư viện bật hoặc tắt những phần chức năng tùy chọn — và những thư viện phụ thuộc đi kèm:
@@ -124,6 +133,8 @@ gpu = ["dep:wgpu"]
 Trong code, phần phụ thuộc vào feature được bọc bởi `#[cfg(feature = "gpu")]`, và chỉ được biên dịch khi feature được bật. Người dùng không cần GPU sẽ không phải tải và biên dịch `wgpu` — một thư viện lớn.
 
 Có một quy tắc quan trọng: feature phải **cộng dồn** (*additive*). Bật thêm một feature không được làm hỏng chức năng đã có. Lý do là trong một cây phụ thuộc lớn, Cargo hợp nhất mọi feature được yêu cầu cho cùng một crate. Nếu crate A cần `serde` với feature `derive`, và crate B cần `serde` không có `derive`, Cargo sẽ biên dịch `serde` với `derive` cho cả hai. Một feature mà "tắt" thứ gì đó sẽ làm hỏng crate B một cách bí ẩn.
+
+{{fig:ch12-feature}}
 
 ### 7. Publish lên crates.io
 
@@ -163,6 +174,32 @@ Công cụ `cargo-semver-checks` tự động so sánh API của phiên bản b�
 3. Thêm feature `xuat_csv` cho chapter-12, chỉ biên dịch hàm xuất CSV khi feature được bật. Biên dịch với và không có `--features xuat_csv`.
 4. Tạo một workspace riêng gồm ba crate `core`, `cli`, `server`; cho `cli` và `server` cùng dùng `core`.
 5. Thiết kế cây module cho thư viện thẻ của nhóm Minh: module nào công khai, module nào `pub(crate)`, kiểu nào được re-export ở gốc?
+
+## Lời giải tham khảo
+
+**Bài 1.** Thêm `mod bao_cao;` vào `kho/mod.rs` và viết `pub(super) fn tong_hop(...)`. `TonKho` gọi được qua `super::bao_cao::tong_hop`. Từ binary, lỗi bạn nhận được là `E0603`, và nó nói về *module* `bao_cao` trước khi nói tới hàm.
+
+**Bài 2.** Binary phải thêm nhánh `_ => ...`, dù mọi biến thể hiện có đã được liệt kê. Bên trong thư viện thì không cần. Đó chính là mục đích: người ngoài phải sẵn sàng cho những biến thể chưa ra đời.
+
+**Bài 3.** Trong `Cargo.toml`:
+
+```toml
+[features]
+xuat_csv = []
+```
+
+Rồi đặt `#[cfg(feature = "xuat_csv")]` lên hàm. Nếu binary cũng dùng hàm đó, thêm `required-features = ["xuat_csv"]` vào mục `[[bin]]`; nếu không, bản build mặc định sẽ không tìm thấy hàm.
+
+**Bài 5.** Một thiết kế hợp lý:
+
+| Module | Mức truy cập | Lý do |
+|---|---|---|
+| `giao_dich` (kiểu dữ liệu) | `pub`, re-export `GiaoDich` ở gốc | người dùng cầm nó mọi lúc |
+| `loi` | `pub`, re-export `LoiPhanTich`, `#[non_exhaustive]` | người dùng cần `match`, và lỗi mới sẽ xuất hiện |
+| `doc_truong` (đọc BCD, ASCII, độ dài) | `pub(crate)` | chi tiết cài đặt, sẽ còn đổi |
+| `ngan_hang::bank_a`, … | riêng tư, chỉ lộ qua trait | không ai bên ngoài được gọi quy tắc làm tròn của riêng một ngân hàng |
+
+Dòng cuối là câu trả lời cho `normalizeAmount`: hàm ấy vẫn tồn tại, chỉ là không ai với tới được nó nữa.
 
 ## Tóm tắt
 

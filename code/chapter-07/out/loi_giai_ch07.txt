@@ -1,0 +1,3 @@
+loi: doi 'abc' thanh so cong
+  vi: invalid digit found in string
+nguyen van a

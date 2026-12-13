@@ -1,0 +1,4 @@
+bai 1: một dòng dài hơn
+bai 2: Some("host=db")
+bai 5: DongSaoKe { ma: "GD7781", tai_khoan: "00110042", so_tien: 250000, noi_dung: "thanh toan|hoa don" }, tro vao bo dem: true
+bai 5: bo qua dong hong 'GD7782|00110043|abc|sai so tien'

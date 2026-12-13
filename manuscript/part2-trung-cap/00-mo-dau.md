@@ -1,6 +1,7 @@
 ---
 title: "Phần 2 — Trung cấp: thư viện thẻ đầu tiên"
 intro: true
+summary: "Viết lại thư viện thẻ từ C sang Rust, với 143 lỗi biên dịch và ba cửa kiểm duyệt."
 ---
 
 # Phần 2 — Trung cấp: thư viện thẻ đầu tiên

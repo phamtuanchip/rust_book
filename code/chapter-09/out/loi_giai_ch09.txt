@@ -1,0 +1,6 @@
+bai 3: Vec2 { x: 3.0, y: -4.0 } va Vec2 { x: -1.5, y: 2.0 }
+bai 4: <<42>> <<"xin chao">>
+bai 5: 970436 -> Ok(250000)
+bai 5: 970418 -> Ok(250000)
+bai 5: 970436 -> Err(KhongPhaiSo(120))
+bai 5: 970418 -> Err(SaiDoDai { can: 4, co: 1 })

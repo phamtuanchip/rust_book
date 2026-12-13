@@ -3,6 +3,7 @@ chapter: 11
 title: "Closure và iterator"
 part: 2
 code: code/chapter-11
+summary: "Viết ở mức "lọc, lấy, cộng" mà máy vẫn chạy như vòng lặp viết tay. Closure nhớ môi trường của nó, iterator chỉ làm việc khi có người hỏi."
 ---
 
 # Chương 11. Closure và iterator
@@ -60,9 +61,13 @@ Hãy nhìn lại ví dụ:
 - `|| dem += 1` *sửa* biến `dem`, nên nó là `FnMut`. Nó có thể được gọi nhiều lần, nhưng không thể gọi đồng thời từ hai nơi (vì cả hai sẽ cùng sửa `dem`). Hàm `goi_nhieu_lan` nhận `F: FnMut()`.
 - `move || ten + " da tieu thu"` *tiêu thụ* `ten` — phép `+` trên `String` lấy quyền sở hữu vế trái. Sau lần gọi đầu, `ten` không còn nữa, nên closure chỉ gọi được một lần: `FnOnce`.
 
+{{fig:ch11-bac-fn}}
+
 Ba trait này xếp thành bậc: mọi `Fn` cũng là `FnMut`, mọi `FnMut` cũng là `FnOnce`. Khi bạn viết một hàm nhận closure, hãy đòi **trait yếu nhất đủ dùng**. Nếu bạn chỉ gọi closure một lần, nhận `FnOnce` — người gọi có thể truyền vào bất kỳ closure nào. Nếu bạn đòi `Fn` khi chỉ cần `FnOnce`, bạn đang vô cớ từ chối những closure tiêu thụ dữ liệu.
 
 **Từ khóa `move`.** Mặc định, closure mượn biến. Khi bạn viết `move ||`, closure *lấy quyền sở hữu* mọi biến nó bắt (hoặc sao chép nếu biến là `Copy`). Bạn cần `move` khi closure phải sống lâu hơn phạm vi hiện tại: khi trả closure ra ngoài hàm (như `tao_bo_nhan`), khi gửi nó sang luồng khác, khi tạo task async. Không có `move`, closure trong `tao_bo_nhan` sẽ mượn tham số `k` — một biến cục bộ sẽ biến mất khi hàm kết thúc — và trình biên dịch sẽ từ chối.
+
+{{fig:ch11-closure}}
 
 **Hàm cũng là closure.** Một hàm bình thường như `i32::abs` có thể dùng ở bất kỳ chỗ nào cần `Fn`. Và vì mỗi closure có một kiểu ẩn danh riêng, muốn chứa nhiều closure khác nhau trong cùng một `Vec`, bạn phải đóng hộp chúng thành `Box<dyn Fn(i32) -> i32>` — như dòng `chuoi ham` trong ví dụ.
 
@@ -96,6 +101,17 @@ Tính lười cho phép những điều tưởng như không thể. Trong ví d�
 
 Tính lười cũng có nghĩa là các bước được *kết hợp* với nhau: mỗi phần tử đi qua toàn bộ chuỗi `filter → map → sum` trước khi phần tử tiếp theo bắt đầu. Không có mảng trung gian nào được tạo ra giữa các bước — điều mà chị Lan lo ngại hóa ra không xảy ra.
 
+{{fig:ch11-duong-ong}}
+
+Để đọc một chuỗi iterator dài, hãy hỏi ở mỗi dấu chấm: *lúc này đang có một dòng chảy gồm những gì?* Ví dụ:
+
+```rust
+let nhac_no: Vec<String> = don.iter()        // dòng các &DonHang
+    .filter(|d| !d.da_tra)                   // vẫn là &DonHang, ít hơn
+    .map(|d| format!("{}: {}", d.khach, d.so_tien)) // giờ là String
+    .collect();                              // gom lại, và đến đây mọi thứ mới chạy
+```
+
 **Những adaptor đáng biết** trong ví dụ:
 
 - `partition` chia iterator thành hai `Vec` theo một điều kiện: đơn đã trả và đơn chưa trả, trong một lần duyệt.
@@ -106,6 +122,25 @@ Tính lười cũng có nghĩa là các bước được *kết hợp* với nha
 - `rev` đảo chiều — chỉ dùng được khi iterator biết duyệt từ cuối (`DoubleEndedIterator`).
 
 **`collect` biết tạo ra gì.** `collect()` có thể tạo ra `Vec`, `String`, `HashMap`, `HashSet`... tùy vào kiểu bạn yêu cầu qua chú thích. Một mẹo đặc biệt hữu ích: nếu iterator sinh ra các `Result<T, E>`, bạn có thể `collect()` thành `Result<Vec<T>, E>` — kết quả là `Ok` với toàn bộ vector nếu mọi phần tử đều thành công, hoặc `Err` với lỗi *đầu tiên* gặp phải, và iterator dừng ngay ở đó. Đây là cách gọn gàng để phân tích một danh sách và dừng ở dòng lỗi đầu tiên.
+
+### 3. Từ vòng lặp sang iterator
+
+Nếu bạn đến từ C, Go hay Java, bảng này giúp dịch thói quen cũ. Cột phải không chỉ ngắn hơn: nó nói *ý định*, còn vòng lặp chỉ nói *cơ chế*.
+
+| Vòng lặp bạn định viết | Iterator tương ứng |
+|---|---|
+| biến `tong = 0`, cộng dồn | `.sum()`, hoặc `.fold(khởi_đầu, f)` |
+| `if` bên trong vòng lặp | `.filter(...)` |
+| tạo mảng mới, `push` từng phần tử đã đổi | `.map(...).collect()` |
+| biến cờ `tim_thay`, `break` | `.any(...)`, `.all(...)`, `.find(...)` |
+| biến đếm `i` chạy song song | `.enumerate()` |
+| hai chỉ số chạy trên hai mảng | `.zip(...)` |
+| lọc *và* đổi, đổi có thể thất bại | `.filter_map(...)` |
+| so từng cặp phần tử kề nhau | `.windows(2)` hoặc `.array_windows::<2>()` trên slice |
+
+:::meo Khi bí, dùng `inspect`
+Chèn `.inspect(|x| println!("{x:?}"))` vào giữa chuỗi để xem phần tử nào đi qua đó, mà không làm đổi dòng chảy. Nó là `println!` gỡ lỗi của thế giới iterator.
+:::
 
 ## Góc chuyên sâu: zero-cost thật không?
 
@@ -138,6 +173,16 @@ So sánh với Java Stream: mỗi bước trong chuỗi là một đối tượn
 3. Viết hàm `fn ap_dung_nhieu(fs: &[&dyn Fn(i32) -> i32], x: i32) -> i32` áp dụng lần lượt các hàm lên `x`.
 4. Dùng `windows(2)` và `all` kiểm tra một mảng đã được sắp xếp chưa. So sánh với phương thức có sẵn `is_sorted()`.
 5. Cho một `Vec<&str>` các dòng số tiền, dùng `map(str::parse::<u64>)` và `collect::<Result<Vec<_>, _>>()` để phân tích tất cả hoặc dừng ở dòng lỗi đầu tiên.
+
+## Lời giải tham khảo
+
+{{bin:chapter-11/loi_giai_ch11}}
+
+{{out:chapter-11/loi_giai_ch11}}
+
+- **Bài 1** dùng `BTreeMap` để output ổn định giữa các lần chạy. Với `HashMap`, code y hệt nhưng thứ tự in ra sẽ khác nhau.
+- **Bài 2.** Cài đúng một phương thức `next`, rồi dùng ngay `filter`, `take`, `sum`. Dãy là vô hạn nhưng chương trình dừng, vì `take(20)` ngừng hỏi sau hai mươi phần tử.
+- **Bài 5.** Dòng `"y"` không bao giờ được phân tích: `collect` vào `Result` dừng ở lỗi đầu tiên.
 
 ## Tóm tắt
 

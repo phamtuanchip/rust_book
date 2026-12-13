@@ -3,6 +3,7 @@ chapter: 13
 title: "Kiểm thử, tài liệu và chất lượng code"
 part: 2
 code: code/chapter-13
+summary: "Trình biên dịch không biết thuế là 8% hay 10%. Test, property test và mutation testing lo phần còn lại, nhất là khi AI viết code."
 ---
 
 # Chương 13. Kiểm thử, tài liệu và chất lượng code
@@ -19,6 +20,8 @@ Hệ kiểu và borrow checker của Rust loại bỏ cả một lớp lỗi l�
 ## Câu chuyện: ba cửa kiểm duyệt
 
 Phần mở đầu đã kể rằng khi Vy đề xuất dùng AI agent để dịch thư viện thẻ từ C sang Rust, chị Lan đặt ra điều kiện "ba cửa": trình biên dịch Rust, bộ test chạy trên dữ liệu thật, và mắt người. Chương này nói về cửa thứ hai.
+
+{{fig:ch13-ba-cua}}
 
 Bản C không có test. Vì vậy, việc đầu tiên nhóm làm — trước cả khi viết dòng Rust nào — là tạo ra một bộ "dữ liệu vàng": lấy một triệu gói tin giao dịch thật từ log, ẩn danh hóa số thẻ, cho chạy qua bản C và ghi lại kết quả. Bộ dữ liệu này trở thành đáp án. Bản Rust, dù do người hay AI viết, phải cho ra cùng kết quả với từng gói tin.
 
@@ -46,6 +49,8 @@ Tin tốt là Rust làm cho việc viết test rẻ đến mức không còn lý
 
 {{code:chapter-13/tests/tich_hop.rs}}
 
+{{fig:ch13-ba-loai}}
+
 Một vài lệnh hữu ích:
 
 ```bash
@@ -69,6 +74,19 @@ Kết quả thật trên CI của sách: 5 unit test, 1 integration test và 1 d
 
 - **`#[ignore]`** đánh dấu những test chậm (ví dụ chạy trên một triệu gói tin vàng). Chúng bị bỏ qua mặc định, và chỉ chạy khi bạn gọi `cargo test -- --ignored`. CI của nhóm Minh chạy test nhanh trên mỗi commit, và chạy cả test chậm mỗi đêm.
 - Test chạy **song song** theo mặc định, mỗi test trên một luồng. Điều này giúp bộ test lớn chạy nhanh, nhưng cũng có nghĩa là những test dùng chung tài nguyên bên ngoài — cùng một file, cùng một cổng mạng, cùng một bảng cơ sở dữ liệu — có thể giẫm chân nhau. Hãy để mỗi test dùng tài nguyên riêng (ví dụ crate `tempfile` tạo thư mục tạm riêng), hoặc chạy tuần tự với `-- --test-threads=1`.
+
+**Đặt tên test như một câu khẳng định.** Khi test thất bại lúc nửa đêm, thứ đầu tiên bạn thấy là tên của nó. So sánh hai dòng log:
+
+```text
+test tests::test_chia_3 ... FAILED
+test tests::chia_phan_bao_toan_tong ... FAILED
+```
+
+Dòng thứ hai nói cho bạn biết *điều gì* vừa hỏng mà chưa cần mở code. Cách đặt tên hữu ích: `<hàm>_<điều phải đúng>`, hoặc `<hàm>_<tình huống>_<kết quả>`.
+
+:::meo Mỗi lỗi ngoài production là một test
+Quy trình của nhóm Minh khi có sự cố: viết test tái hiện lỗi *trước*, thấy nó đỏ, rồi mới sửa, rồi thấy nó xanh. Test đỏ chứng minh bạn đã hiểu đúng nguyên nhân. Và lỗi đó không bao giờ quay lại mà không ai biết.
+:::
 
 ### 4. Chương trình dùng thư viện đã được test
 
@@ -108,6 +126,8 @@ Test theo ví dụ trả lời câu hỏi "hàm có đúng với những trườ
 
 Các thư viện như `proptest` đẩy ý tưởng này xa hơn: chúng sinh đầu vào *ngẫu nhiên* theo chiến lược bạn chỉ định, chạy hàng nghìn lần, và khi tìm thấy một đầu vào làm test thất bại, chúng tự động *thu nhỏ* (*shrink*) nó về phản ví dụ đơn giản nhất. Thay vì nhận về "test thất bại với `tong = 8 472 951, n = 37`", bạn nhận về "test thất bại với `tong = 1, n = 2`" — dễ hiểu và dễ sửa hơn nhiều.
 
+{{fig:ch13-thu-nho}}
+
 Một số tính chất phổ biến đáng kiểm tra:
 
 - **Bảo toàn:** tổng các phần bằng tổng ban đầu (chia tiền), số phần tử không đổi (sắp xếp).
@@ -132,6 +152,28 @@ Rust đặc biệt hợp với property test, vì code Rust thường có nhiề
 3. Dùng `criterion` viết benchmark so sánh `trung_vi` cài bằng `sort_by` với phiên bản dùng `select_nth_unstable_by`.
 4. Cố ý làm sai `chia_phan` — bỏ phần chia phần dư — và xem test nào bắt được lỗi.
 5. Cài `cargo-mutants` và chạy trên chapter-13. Có mutant nào sống sót không? Nếu có, viết thêm test để giết nó.
+
+## Lời giải tham khảo
+
+Để thấy property testing không phải phép màu, lời giải bài 4 viết tay một bản thu nhỏ: bộ sinh số giả ngẫu nhiên, vòng thử, và bước thu nhỏ phản ví dụ. Nó bắt đúng lỗi "một đồng biến mất" của bản C.
+
+{{bin:chapter-13/loi_giai_ch13}}
+
+{{out:chapter-13/loi_giai_ch13}}
+
+Từ một cặp số bảy chữ số, bộ thu nhỏ tự tìm về trường hợp đơn giản nhất: chia 1 đồng cho 2 người. Nhìn phản ví dụ này, ai cũng hiểu ngay lỗi ở đâu.
+
+**Bài 1.** Doc test cho `mat_khau_manh`:
+
+```rust
+/// assert!(mat_khau_manh("Rust2026!"));
+/// assert!(!mat_khau_manh("rust2026")); // thiếu chữ hoa
+/// assert!(!mat_khau_manh("Rust26"));   // quá ngắn
+```
+
+**Bài 2.** Hãy để ý trường hợp `NaN`. Nếu chiến lược sinh số thực có cả `NaN`, tính chất "nằm giữa nhỏ nhất và lớn nhất" sẽ sai theo cách thú vị. Dùng `-1e9..1e9` để loại nó ra, và quyết định riêng xem `trung_vi` nên làm gì với `NaN`.
+
+**Bài 3.** `select_nth_unstable_by` là O(n) còn sắp xếp là O(n log n). Với vài chục phần tử, bạn gần như không thấy khác biệt; benchmark ở nhiều kích thước khác nhau mới cho câu trả lời có ích.
 
 ## Tóm tắt
 

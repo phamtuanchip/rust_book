@@ -3,6 +3,7 @@ chapter: 10
 title: "Lifetime"
 part: 2
 code: code/chapter-10
+summary: "Lifetime không làm dữ liệu sống lâu hơn. Nó chỉ nói cho trình biên dịch biết tấm ảnh nào được chụp từ tờ giấy nào."
 ---
 
 # Chương 10. Lifetime
@@ -77,6 +78,8 @@ error[E0597]: `b` does not live long enough
 
 Trong trường hợp này, `kq` thực ra trỏ vào `a` ("lifetime" dài hơn "borrow"), nên về lý thuyết là an toàn. Nhưng trình biên dịch chỉ đọc chữ ký, và chữ ký nói kết quả *có thể* trỏ vào `b`. Rust chọn cách thận trọng: từ chối mọi chương trình mà nó không *chứng minh* được là an toàn. Đôi khi điều đó có nghĩa là từ chối cả chương trình đúng — cái giá của một hệ thống kiểm tra tĩnh.
 
+{{fig:ch10-vung-song}}
+
 **Struct giữ tham chiếu.** Khi một struct chứa tham chiếu, nó phải khai báo tham số lifetime:
 
 ```rust
@@ -99,6 +102,8 @@ impl<'a> Iterator for BoTach<'a> {
 
 Mỗi từ trả về là một `TuKhoa<'a>` — một **lát cắt của chuỗi gốc**, không phải bản sao. Lifetime `'a` nối tất cả lại: chuỗi gốc, iterator, và mọi từ mà iterator sinh ra đều gắn với cùng một khoảng thời gian. Duyệt qua một văn bản 1 GB không cấp phát thêm một chuỗi nào. Trường `da_qua` theo dõi số byte đã duyệt, để `vi_tri` của mỗi từ là vị trí tuyệt đối trong chuỗi gốc.
 
+{{fig:ch10-zero-copy}}
+
 Kỹ thuật này gọi là *zero-copy parsing*, và nó là bí quyết đằng sau những parser nhanh nhất trong hệ sinh thái Rust: `serde_json` khi mượn chuỗi thay vì sở hữu, các thư viện parser combinator như `nom` và `winnow`, và cả parser của các công cụ ở chương 26. Trong C, bạn cũng có thể làm zero-copy — nhưng tự chịu trách nhiệm đảm bảo bộ đệm sống đủ lâu. Trong Rust, trình biên dịch chịu trách nhiệm đó.
 
 **Cắt chuỗi đúng ranh giới ký tự.** Hàm `chu_dau("Ân")` trả về `"Â"`. Nó lấy ký tự đầu tiên bằng `chars().next()`, rồi dùng `len_utf8()` để biết ký tự đó chiếm bao nhiêu byte (chữ "Â" chiếm 2), và cắt đúng chừng đó. Không bao giờ cắt ngang một ký tự.
@@ -113,6 +118,18 @@ Hàm `chu_dau(s: &str) -> &str` trả về tham chiếu, nhưng không có `'a` 
 
 Chỉ khi ba quy tắc này không đủ — như `dai_hon` có hai tham số tham chiếu và không phải phương thức — bạn mới phải viết lifetime. Trong thực tế, phần lớn code Rust không có một dấu `'` nào.
 
+{{fig:ch10-luoc-bo}}
+
+Đọc chữ ký đã lược bỏ rồi tự viết lại bản đầy đủ là bài tập tốt nhất để quen với lifetime. Vài ví dụ:
+
+| Bạn viết | Trình biên dịch hiểu |
+|---|---|
+| `fn chu_dau(s: &str) -> &str` | `fn chu_dau<'a>(s: &'a str) -> &'a str` |
+| `fn ten(&self) -> &str` | `fn ten<'a>(&'a self) -> &'a str` |
+| `fn tim(&self, khoa: &str) -> &str` | `fn tim<'a, 'b>(&'a self, khoa: &'b str) -> &'a str` |
+
+Dòng cuối có một hệ quả tiện lợi: kết quả chỉ gắn với `self`, nên bạn có thể truyền một `khoa` tạm thời rồi bỏ nó đi ngay.
+
 Những quy tắc này ra đời từ việc nhóm phát triển Rust phân tích một lượng lớn code thật và nhận thấy rằng phần lớn chú thích lifetime đều theo đúng vài mẫu này. Thay vì bắt lập trình viên viết lặp lại, họ để trình biên dịch tự điền.
 
 ### 4. `'static` — và điều hay bị hiểu nhầm
@@ -124,6 +141,10 @@ Những quy tắc này ra đời từ việc nhóm phát triển Rust phân tíc
 **Bound `T: 'static`** thì khác, và đây là điểm hiểu nhầm phổ biến nhất về lifetime. Khi bạn thấy `thread::spawn` yêu cầu closure thỏa mãn `'static`, nó **không** có nghĩa là "closure phải sống mãi mãi". Nó có nghĩa là "closure **không chứa tham chiếu nào ngắn hơn `'static`**". Một `String`, một `Vec<u8>`, một `i32` đều thỏa mãn `'static` — vì chúng *sở hữu* dữ liệu của mình, không mượn gì của ai. Chỉ những kiểu chứa tham chiếu ngắn hạn, như `&'a str` với `'a` là một phạm vi cục bộ, mới không thỏa mãn.
 
 Vì sao `thread::spawn` cần điều này? Vì luồng mới có thể chạy lâu hơn hàm đã tạo ra nó. Nếu closure mượn một biến cục bộ của hàm, biến đó có thể bị hủy trong khi luồng vẫn đang đọc. Yêu cầu `'static` đảm bảo luồng chỉ làm việc với dữ liệu nó sở hữu. Chương 15 sẽ cho bạn thấy cách viết `thread::scope` để mượn dữ liệu một cách an toàn khi bạn biết chắc luồng sẽ kết thúc trước.
+
+:::hoi Khi lifetime trở nên quá rối thì làm gì?
+Hãy nghi ngờ thiết kế trước khi nghi ngờ bản thân. Nếu struct của bạn bắt đầu cần hai, ba lifetime, thường là vì nó đang cố *mượn* thứ nó nên *sở hữu*. Đổi `&'a str` thành `String`, đo lại, và trong phần lớn trường hợp bạn sẽ không thấy chậm đi. Hãy để dành tham chiếu trong struct cho những chỗ số liệu chứng minh là đáng, như parser đọc file hai gigabyte.
+:::
 
 ## Góc chuyên sâu: borrow checker suy luận thế nào
 
@@ -145,6 +166,17 @@ Borrow checker hiện tại (dựa trên NLL, từ 2018) đôi khi từ chối n
 3. Sửa `BoTach` để trả thêm số thứ tự của từ. Tạo một chuỗi 100 MB, tách nó và đo bộ nhớ tiến trình. Bộ nhớ có tăng theo số từ không?
 4. Giải thích vì sao `thread::spawn(|| println!("{}", s))` với `s: &String` báo lỗi, còn với `s: String` và `move` thì không.
 5. Viết một parser zero-copy cho dòng sao kê dạng `MA_GD|SO_TK|SO_TIEN|NOI_DUNG`, trả về `struct DongSaoKe<'a> { ma: &'a str, tai_khoan: &'a str, so_tien: u64, noi_dung: &'a str }`.
+
+## Lời giải tham khảo
+
+{{bin:chapter-10/loi_giai_ch10}}
+
+{{out:chapter-10/loi_giai_ch10}}
+
+- **Bài 1.** Không cần viết `'a`: chỉ có một tham chiếu đầu vào, quy tắc 2 lo phần còn lại. Khi độ dài bằng nhau, `max_by_key` trả về phần tử *cuối cùng*.
+- **Bài 2.** Nếu để lược bỏ, `fn dau_tien(&self) -> Option<&str>` gắn kết quả với `self`, và `dau` sẽ không được phép sống lâu hơn `ch`. Viết rõ `&'a str` nói lên sự thật rộng hơn: kết quả đến từ văn bản gốc. Cả hai đều đúng; bản thứ hai cho người gọi nhiều tự do hơn.
+- **Bài 4.** `&String` trong closure là một tham chiếu ngắn hạn, không thỏa `'static`. Với `move` và `String`, closure sở hữu chuỗi nên luồng mới không phụ thuộc vào ai.
+- **Bài 5.** `splitn(4, '|')` quan trọng: nội dung chuyển khoản do khách gõ, và khách có thể gõ cả dấu `|`.
 
 ## Tóm tắt
 

@@ -3,6 +3,7 @@ chapter: 8
 title: "Collections: Vec, String, HashMap và những người bạn"
 part: 2
 code: code/chapter-08
+summary: "Một báo cáo rút từ bốn mươi phút xuống tám giây chỉ nhờ đổi cấu trúc dữ liệu. Cách chọn đúng, và những gì xảy ra trong bộ nhớ khi bạn chọn."
 ---
 
 # Chương 8. Collections: Vec, String, HashMap và những người bạn
@@ -44,6 +45,8 @@ Phần lớn vấn đề hiệu năng trong thực tế không đến từ thu�
 
 Nếu không chắc, hãy bắt đầu với `Vec`. Nó là cấu trúc đơn giản nhất, nhanh nhất cho hầu hết thao tác, và thân thiện nhất với bộ nhớ đệm của CPU. Chỉ chuyển sang cấu trúc khác khi có lý do cụ thể — cần tra theo khóa, cần thêm bớt ở đầu, cần thứ tự.
 
+{{fig:ch08-chon}}
+
 Dòng cuối cùng của bảng có thể gây ngạc nhiên cho những ai học cấu trúc dữ liệu ở trường. Danh sách liên kết có thao tác chèn và xóa O(1) trên lý thuyết, nhưng trên phần cứng hiện đại, mỗi phần tử nằm ở một chỗ ngẫu nhiên trong bộ nhớ, và mỗi lần đi tới phần tử tiếp theo là một lần cache miss có thể tốn hàng trăm chu kỳ CPU. Trong thực tế, một `Vec` với thao tác O(n) thường vẫn thắng một `LinkedList` với thao tác O(1) cho đến khi dữ liệu rất lớn. Chương 21 sẽ cho bạn thấy con số cụ thể.
 
 ### 2. Ví dụ tổng hợp
@@ -53,6 +56,8 @@ Dòng cuối cùng của bảng có thể gây ngạc nhiên cho những ai họ
 {{out:chapter-08/collections}}
 
 **`Vec` và capacity.** `Vec::with_capacity(4)` cấp phát trước chỗ cho bốn phần tử. Khi `extend` thêm đúng bốn phần tử, không có lần cấp phát lại nào. Nếu bạn `push` vượt quá capacity, `Vec` sẽ cấp phát một vùng lớn hơn — thường là gấp đôi — chép toàn bộ phần tử sang, và giải phóng vùng cũ. Nhờ chiến lược gấp đôi, chi phí *trung bình* của mỗi `push` vẫn là O(1), nhưng mỗi lần cấp phát lại vẫn là một khoảng dừng. Khi biết trước số phần tử, hãy luôn dùng `with_capacity`.
+
+{{fig:ch08-tang-truong}}
 
 `sort_unstable` sắp xếp nhanh hơn `sort` một chút và không cần bộ nhớ phụ, đổi lại nó không giữ thứ tự tương đối của các phần tử bằng nhau. Với số nguyên, sự khác biệt đó không quan trọng.
 
@@ -76,11 +81,21 @@ if dem.contains_key(tu) {
 
 `entry(tu)` tìm "chỗ" của khóa trong bảng — có thể đã có giá trị, có thể còn trống. `or_insert(0)` điền giá trị 0 nếu còn trống, rồi trả về tham chiếu độc quyền tới giá trị. `+= 1` tăng nó lên. Một dòng, một lần băm, và không có `unwrap()` nào.
 
+Mẫu này dùng được cho nhiều việc hơn là đếm:
+
+```rust
+nhom.entry(khach).or_default().push(don);              // gom nhóm: HashMap<&str, Vec<DonHang>>
+tong.entry(ngay).and_modify(|t| *t += x).or_insert(x); // có thì cộng dồn, chưa có thì đặt
+cache.entry(ma).or_insert_with(|| tinh_toan_nang(ma)); // chỉ tính khi chưa có
+```
+
 **`HashMap` không có thứ tự — và đó là cố ý.** Nếu bạn in `dem` trực tiếp, thứ tự các khóa sẽ khác nhau mỗi lần chạy chương trình. Đó không phải lỗi: bộ băm mặc định của Rust (SipHash) dùng một khóa ngẫu nhiên khởi tạo mỗi lần chạy, để chống lại tấn công *HashDoS* — kẻ tấn công gửi hàng loạt khóa được chọn sao cho chúng rơi vào cùng một ô băm, biến tra cứu O(1) thành O(n) và làm treo máy chủ. Năm 2011, kiểu tấn công này đã ảnh hưởng tới PHP, Java, Python và nhiều nền tảng web khác. Rust chọn an toàn làm mặc định.
 
 Khi cần kết quả có thứ tự ổn định — để in báo cáo, để test so sánh output — hãy chuyển sang `BTreeMap`, như ví dụ làm ở dòng `co_thu_tu`.
 
 **`VecDeque` — hàng đợi hai đầu.** `VecDeque` là một bộ đệm vòng: thêm hoặc bớt ở cả hai đầu đều O(1). `pop_front_if` — ổn định từ **Rust 1.93** — lấy phần tử đầu tiên ra chỉ khi nó thỏa điều kiện; nếu không, hàng đợi giữ nguyên.
+
+{{fig:ch08-vong}}
 
 **`BinaryHeap` — hàng đợi ưu tiên.** `BinaryHeap` luôn cho bạn lấy ra phần tử lớn nhất trước. Bọc giá trị trong `Reverse` để đảo thứ tự, và bạn có một min-heap: việc có độ ưu tiên nhỏ nhất (quan trọng nhất) được lấy ra đầu tiên. Đây là cấu trúc nền tảng của bộ lập lịch, thuật toán Dijkstra tìm đường đi ngắn nhất, và mô phỏng sự kiện rời rạc.
 
@@ -108,12 +123,7 @@ Vài ghi chú:
 
 ## Góc chuyên sâu: `Vec` và `HashMap` trong bộ nhớ
 
-Hình dung một `Vec` trong bộ nhớ:
-
-```text
-stack:  [ ptr | cap | len ]   24 byte
-heap:   [ e0 | e1 | e2 | ... | (cap - len ô chưa dùng) ]
-```
+Phần đầu của một `Vec` là ba con số trên stack: con trỏ, sức chứa và độ dài, tổng cộng 24 byte. Các phần tử nằm liền nhau trên heap, theo sau là những ô đã xin nhưng chưa dùng.
 
 Khi `push` và `len == cap`, `Vec` cấp phát một vùng mới lớn hơn, **di chuyển** toàn bộ phần tử sang, và giải phóng vùng cũ. Mọi tham chiếu vào vùng cũ sẽ treo. Đây chính là lý do borrow checker cấm bạn giữ `&v[0]` trong khi gọi `v.push(...)` — lỗi iterator invalidation mà chương 5 đã kể. Bây giờ bạn thấy nó không phải một quy tắc trừu tượng, mà phản ánh đúng những gì xảy ra trong bộ nhớ.
 
@@ -125,7 +135,13 @@ Vài chi tiết thú vị khác:
 
 `HashMap` của Rust dựa trên thiết kế **SwissTable** do Google phát triển cho C++, được cài đặt trong crate `hashbrown` và đưa vào thư viện chuẩn từ 2019. Bảng được chia thành các nhóm 16 ô; mỗi ô có một byte "điều khiển" chứa 7 bit của giá trị băm. Khi tìm kiếm, CPU so sánh cả 16 byte điều khiển cùng lúc bằng một lệnh SIMD, loại bỏ gần như mọi ô không khớp trước khi phải so sánh khóa thật. Kết quả là một trong những bảng băm nhanh nhất hiện có.
 
+{{fig:ch08-swiss}}
+
 Khi bạn chắc chắn khóa không đến từ người dùng không tin cậy — ví dụ khóa là ID nội bộ do chính hệ thống sinh ra — bạn có thể đổi SipHash sang một bộ băm nhanh hơn như `foldhash` hoặc `rustc-hash` (bộ băm mà chính trình biên dịch Rust dùng), và thường nhanh hơn đáng kể.
+
+:::thuc-te Vì sao không đổi ngay sang bộ băm nhanh cho mọi nơi?
+Nhóm Minh từng định thay SipHash trong toàn bộ dịch vụ. Chị Lan hỏi: "Khóa này từ đâu ra?". Mã giao dịch do hệ thống sinh thì đổi được. Nhưng số thẻ và tên miền là do người ngoài gửi vào, và chỉ cần một bảng băm dùng khóa từ bên ngoài với bộ băm đoán được, kẻ tấn công có thể làm treo cả dịch vụ bằng vài nghìn yêu cầu nhỏ. Quy tắc của nhóm từ đó: mặc định giữ SipHash, mỗi chỗ đổi phải có comment nói rõ nguồn gốc của khóa.
+:::
 
 ## Lỗi thường gặp
 
@@ -142,6 +158,18 @@ Khi bạn chắc chắn khóa không đến từ người dùng không tin cậy
 3. Cài thuật toán Dijkstra trên đồ thị 6 đỉnh bằng `BinaryHeap<Reverse<(u32, usize)>>`.
 4. Đo thời gian `push` 10 triệu phần tử vào `Vec` có và không có `with_capacity` (nhớ dùng `--release`).
 5. Viết lại bài toán đối soát của Vy: cho hai `Vec<GiaoDich>` 200 nghìn phần tử, tìm những giao dịch có trong danh sách này mà không có trong danh sách kia. So sánh cách duyệt lồng nhau với cách dùng `HashSet`.
+
+## Lời giải tham khảo
+
+{{bin:chapter-08/loi_giai_ch08}}
+
+{{out:chapter-08/loi_giai_ch08}}
+
+- **Bài 1.** Với `VecDeque` giữ thứ tự sử dụng, mỗi lần *đọc* phải tìm vị trí của khóa trong hàng để đưa lên đầu: đó là thao tác O(n). Cách làm O(1) ở chương 24 thay hàng đợi bằng danh sách liên kết qua chỉ số.
+- **Bài 2.** Tuple `(năm, tháng, ngày)` so sánh từ trái sang phải, nên tự có thứ tự thời gian đúng.
+- **Bài 3.** `Reverse` biến max-heap thành min-heap. Một đỉnh có thể nằm trong hàng đợi nhiều lần; lần đầu tiên được lấy ra là lần ngắn nhất, các lần sau bị bỏ qua.
+- **Bài 4.** Chênh lệch thật thường nhỏ hơn bạn đoán, vì chỉ có khoảng hai mươi lần cấp phát lại cho mười triệu phần tử. Lợi ích lớn của `with_capacity` nằm ở những vòng lặp tạo *rất nhiều* vector nhỏ.
+- **Bài 5.** Đây chính là lỗi của bản Python. Dữ liệu lớn gấp mười thì cách lồng nhau chậm gấp một trăm, còn bảng băm chỉ chậm gấp mười.
 
 ## Tóm tắt
 
