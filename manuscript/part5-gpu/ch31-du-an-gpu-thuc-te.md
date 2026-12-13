@@ -3,6 +3,7 @@ chapter: 31
 title: "Dự án GPU thực tế: Zed, Burn, Candle, driver GPU trong Linux"
 part: 5
 code: code/chapter-31
+summary: "Một lô 8192 giao dịch, 10,8 mili giây trên GPU của một chiếc laptop. Rồi tới những người đã đi trước: Zed, Burn, Candle."
 ---
 
 # Chương 31. Dự án GPU thực tế: Zed, Burn, Candle, driver GPU trong Linux
@@ -51,6 +52,8 @@ Atom chạy trên Electron: giao diện là HTML, CSS và JavaScript, hiển th�
 
 Với Zed, họ bắt đầu lại từ đầu: viết framework giao diện riêng tên là **GPUI** bằng Rust, và vẽ toàn bộ giao diện **như một trò chơi điện tử**. Mỗi khung hình, giao diện được chuyển thành một danh sách những hình cơ bản — hình chữ nhật bo góc, bóng đổ, ký tự chữ, đường thẳng — và tất cả được vẽ hàng loạt bằng shader trên GPU: Metal trên macOS, và các backend khác trên Linux và Windows.
 
+{{fig:ch31-khung-hinh}}
+
 Bài toán ở đây không phải "tính nhanh hơn" mà là **độ trễ hiển thị**. Ở tần số 120 Hz, mỗi khung hình có 8,3 mili giây. Mỗi phím gõ phải trở thành pixel trên màn hình trong một khung hình. Rust cho phép xây pipeline đó mà không có bộ thu gom rác nào chen ngang giữa khung hình — đúng bài học của Discord ở chương 24, nhưng ở thang thời gian ngắn hơn một nghìn lần.
 
 ### 2. Bốn nhóm dự án
@@ -97,9 +100,33 @@ Cấu trúc của ví dụ giống hệt những gì các framework ML làm bên
 
 **Hai dispatch trong một compute pass — và không chép về CPU giữa chúng.** Đây là điểm quan trọng nhất của ví dụ. Lớp thứ nhất ghi kết quả vào buffer `hidden`; lớp thứ hai đọc trực tiếp từ `hidden`. Dữ liệu trung gian **không bao giờ rời GPU**. wgpu tự chèn một rào bộ nhớ giữa hai dispatch, vì nó thấy `hidden` được ghi bởi dispatch trước và đọc bởi dispatch sau — đây là một trong những điều wgpu làm thay bạn mà Vulkan thô bắt bạn tự làm.
 
+{{fig:ch31-mlp}}
+
 Với mạng thật có hàng chục, hàng trăm lớp, việc giữ dữ liệu trên GPU là khác biệt giữa nhanh và chậm. Bài tập 2 mời bạn tự đo: chép `hidden` về CPU rồi đẩy lại lên GPU giữa hai lớp, và xem thời gian thay đổi thế nào.
 
 **Batch 8192 mẫu.** Nhớ lại chương 28: GPU cần *rất nhiều* việc song song để lấp đầy hàng nghìn làn tính toán và che độ trễ bộ nhớ. Một mẫu đơn lẻ chỉ tạo ra 256 phép tính song song ở lớp ẩn — quá ít. Đó là lý do dịch vụ chống gian lận gom giao dịch thành lô trước khi gửi lên GPU, đánh đổi một chút độ trễ chờ gom lô để lấy thông lượng cao hơn nhiều. Suy luận một mẫu đơn lẻ thường không đáng đưa lên GPU.
+
+{{fig:ch31-gom-lo}}
+
+Phần lõi của bộ gom lô chỉ vài dòng, và dùng đúng những gì bạn đã học ở chương 16:
+
+```rust
+// Minh họa: gom tới khi đủ LO mẫu, hoặc quá hạn chờ kể từ mẫu đầu tiên
+let mut lo = Vec::with_capacity(LO);
+while let Some(dau) = rx.recv().await {
+    lo.push(dau);
+    let han = tokio::time::Instant::now() + Duration::from_millis(2);
+    while lo.len() < LO {
+        match tokio::time::timeout_at(han, rx.recv()).await {
+            Ok(Some(gd)) => lo.push(gd),
+            _ => break,                  // hết giờ, hoặc kênh đã đóng
+        }
+    }
+    cham_diem_tren_gpu(&mut lo).await;   // trả kết quả cho từng giao dịch, rồi làm rỗng lô
+}
+```
+
+Con số 2 mili giây là một quyết định nghiệp vụ, không phải kỹ thuật: khách hàng chấp nhận chờ thêm bao lâu để mọi giao dịch đều được kiểm tra?
 
 **Kiểm chứng với CPU — đúng cách.** Sai lệch số thực lớn nhất giữa GPU và CPU là khoảng 3,8 × 10⁻⁶. Không phải bằng không — vì như chương 21 đã giải thích, GPU cộng các tích theo thứ tự khác CPU, và phép cộng số thực không có tính kết hợp. Nếu test so sánh bằng `==`, nó sẽ thất bại.
 
@@ -109,14 +136,7 @@ Nhưng câu hỏi đúng không phải "hai con số có giống từng bit khô
 
 ### 5. Kiến trúc chung của phần mềm GPU bằng Rust
 
-```text
-┌──────────── Host (Rust, an toàn) ────────────┐
-│ ownership của buffer, pipeline, stream        │
-│ lập lịch: batch, gộp dispatch, giữ dữ liệu    │──► hàng đợi lệnh ──► GPU
-│ kiểm chứng kết quả với bản CPU tham chiếu     │
-└───────────────────────────────────────────────┘
-Kernel: WGSL / CUDA C++ / Rust (rust-gpu, Rust-CUDA, CubeCL)
-```
+{{fig:ch31-kien-truc}}
 
 Từ những dự án trên và từ ví dụ của chương, có năm nguyên tắc:
 
@@ -132,7 +152,13 @@ Chữ là phần khó nhất khi vẽ giao diện bằng GPU. Một màn hình t
 
 Cách GPUI làm — và cũng là cách của nhiều engine khác — là chia việc theo thế mạnh của mỗi bên. Mỗi ký tự (*glyph*) được rasterize thành ảnh **một lần duy nhất** trên CPU, bằng thư viện font của hệ điều hành, rồi lưu vào một *texture atlas* — một tấm ảnh lớn trên GPU chứa mọi ký tự đã dùng. Từ đó, mỗi khung hình, CPU chỉ cần gửi một danh sách gọn: vị trí, mã glyph, màu. Một shader duy nhất vẽ hàng nghìn hình chữ nhật có dán texture trong **một lần gọi vẽ** — kỹ thuật gọi là *instancing*.
 
+{{fig:ch31-atlas}}
+
 CPU làm việc bố cục — quyết định chữ nào ở đâu. GPU làm việc pixel — tô màu hàng triệu điểm ảnh. Đây chính là tư duy của ví dụ MLP: chuẩn bị dữ liệu gọn trên CPU, giao một khối việc lớn cho GPU, và đừng chép qua lại.
+
+:::thuc-te Khi GPU không có mặt
+Driver có thể treo, card có thể hỏng, máy ảo mới có thể không có GPU. Dịch vụ thanh toán thì không được dừng. `Gpu::new()` trong ví dụ trả về `Option` vì lý do đó: không có GPU là một *trạng thái bình thường*, có kiểu riêng, chứ không phải một panic. Bản CPU tham chiếu, vốn viết ra để test, lúc này có thêm một công việc thứ hai: làm phương án dự phòng, với lô nhỏ hơn.
+:::
 
 ## Lỗi thường gặp
 
@@ -148,6 +174,23 @@ CPU làm việc bố cục — quyết định chữ nào ở đâu. GPU làm vi
 3. Viết lại ví dụ bằng Burn (backend wgpu) hoặc Candle. So sánh số dòng code và tốc độ.
 4. Đọc bài "Leveraging Rust and the GPU to render user interfaces at 120 FPS", và vẽ lại sơ đồ pipeline vẽ của GPUI.
 5. Thêm vào `gpu_mlp` một báo cáo những mẫu có điểm số nằm trong khoảng 0,01 quanh ngưỡng quyết định — những mẫu "đáng ngờ" cần con người xem xét nếu GPU và CPU bất đồng.
+
+## Lời giải tham khảo
+
+Kernel softmax, mỗi invocation lo trọn một mẫu:
+
+{{code:chapter-31/src/shaders/softmax.wgsl}}
+
+{{bin:chapter-31/loi_giai_ch31}}
+
+{{out:chapter-31/loi_giai_ch31}}
+
+{{fig:ch31-chep}}
+
+- **Bài 1.** Trừ giá trị lớn nhất trước khi lấy `exp` không làm đổi kết quả, vì tử và mẫu cùng được chia cho một số. Nhưng nó giữ `exp` luôn trong khoảng từ 0 đến 1, không bao giờ tràn.
+- **Bài 2.** Chậm hơn hai lần, dù GPU tích hợp không phải đi qua PCIe. Phần lớn chi phí là *chờ*: mỗi lần đọc về là một lần CPU và GPU phải dừng lại đợi nhau.
+- **Bài 4.** So sơ đồ của bạn với hình 31.1.
+- **Bài 5.** Trọng số ở đây là số giả ngẫu nhiên nên mô hình rất "lưỡng lự": 1002 mẫu nằm sát ngưỡng. Mô hình đã huấn luyện thường có ít hơn nhiều. Điều đáng giá là dòng `assert_eq!(khac_ngoai_vung, 0)`: test không đòi GPU và CPU luôn đồng ý, mà đòi *mọi bất đồng phải nằm trong vùng đã biết là mong manh*.
 
 ## Tóm tắt
 

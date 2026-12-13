@@ -1,6 +1,7 @@
 ---
 title: "Phần 6 — Phụ lục: một năm sau"
 intro: true
+summary: "Nhóm của Minh sau một năm, cheat sheet để tra nhanh, và những con đường học tiếp."
 ---
 
 # Phần 6 — Phụ lục: một năm sau

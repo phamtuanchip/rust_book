@@ -2,6 +2,7 @@
 chapter: 30
 title: "CUDA và Rust: lý thuyết, hệ sinh thái và yêu cầu phần cứng"
 part: 5
+summary: "Gần hai mươi năm phần mềm làm nên vị thế của CUDA. Ba cách Rust bước vào hệ sinh thái đó, và chính xác cần phần cứng gì."
 ---
 
 # Chương 30. CUDA và Rust: lý thuyết, hệ sinh thái và yêu cầu phần cứng
@@ -71,12 +72,7 @@ Hai dòng cuối giải thích vì sao trên phần cứng NVIDIA, CUDA vẫn th
 
 Một điều thú vị về CUDA là nó có **hai tầng** mã máy:
 
-```text
-CUDA C++ ──nvcc / NVRTC──►  PTX  ──driver (JIT) hoặc ptxas──►  SASS
-(nguồn)                   (assembly ảo,                       (mã máy thật
-                           ổn định qua                         của một thế hệ
-                           các thế hệ GPU)                      GPU cụ thể)
-```
+{{fig:ch30-ptx}}
 
 - **PTX** (*Parallel Thread Execution*) là một "assembly ảo", giống như bytecode của Java. Nó ổn định qua các thế hệ GPU: PTX viết cho Volta vẫn chạy được trên Blackwell, vì driver sẽ dịch nó tại chỗ.
 - **SASS** là mã máy thật, khác nhau giữa từng thế hệ chip.
@@ -93,6 +89,8 @@ Cách thực tế nhất hiện nay là giữ kernel bằng CUDA C++ (hoặc dù
 - **`sys`**: khai báo FFI thô, sinh tự động bằng `bindgen` từ header của CUDA. Mọi thứ đều `unsafe`, giống hệt gọi C.
 - **`result`**: vẫn là các hàm của CUDA nhưng trả về `Result` thay vì mã lỗi số nguyên.
 - **`safe`**: API an toàn, theo phong cách Rust: bộ nhớ GPU có chủ sở hữu, tự giải phóng khi ra khỏi phạm vi.
+
+{{fig:ch30-cudarc}}
 
 Một chương trình SAXPY (`y = a·x + y`) với `cudarc` trông như sau:
 
@@ -165,7 +163,7 @@ pub unsafe extern "ptx-kernel" fn saxpy(a: f32, x: *const f32, y: *mut f32, n: u
 fn panic(_: &core::panic::PanicInfo) -> ! { loop {} }
 ```
 
-Một mốc quan trọng: từ **Rust 1.97** (tháng 5/2026), target này nâng mức tối thiểu lên **PTX ISA 7.0** và kiến trúc **`sm_70`** (Volta). Nói cách khác, GPU có compute capability dưới 7.0 — dòng Pascal như GTX 1080, Tesla P100 — không còn được hỗ trợ khi biên dịch Rust ra PTX ([Rust blog, 5/2026](https://blog.rust-lang.org/2026/05/01/nvptx-baseline-update/)). Lý do là các thế hệ cũ đã bị chính NVIDIA ngừng hỗ trợ dần trong bộ công cụ CUDA mới, và việc duy trì chúng tốn công cho nhóm phát triển rustc.
+Một mốc quan trọng: từ **Rust 1.97** (phát hành ngày 9/7/2026, được báo trước từ tháng 5), target này nâng mức tối thiểu lên **PTX ISA 7.0** và kiến trúc **`sm_70`** (Volta). Nói cách khác, GPU có compute capability dưới 7.0 — dòng Pascal như GTX 1080, Tesla P100 — không còn được hỗ trợ khi biên dịch Rust ra PTX ([Rust blog, 5/2026](https://blog.rust-lang.org/2026/05/01/nvptx-baseline-update/)). Lý do được nêu trong thông báo: khi phải hỗ trợ cả những thế hệ cũ, có những chương trình Rust hợp lệ làm trình biên dịch crash hoặc sinh mã sai; nâng mức tối thiểu giúp hỗ trợ phần cứng còn lại đầy đủ hơn.
 
 Con đường này cho bạn kernel bằng Rust mà không cần công cụ ngoài, nhưng còn thô: con trỏ thô khắp nơi, intrinsic cần nightly, không có thư viện chuẩn. Đó là chỗ các dự án cộng đồng bước vào.
 
@@ -205,7 +203,40 @@ Ngoài ra, nhóm phát triển Rust đang thử nghiệm `std::offload` (đưa m
 | Muốn cả codebase là Rust, chỉ nhắm NVIDIA | Rust-CUDA (chấp nhận độ chín của dự án cộng đồng) |
 | Chỉ cần chạy mô hình học máy | Burn hoặc Candle (chương 31) — đừng tự viết kernel |
 
+{{fig:ch30-chon}}
+
 Nhóm của Minh chọn hàng thứ hai cho máy chủ và hàng đầu tiên cho bản demo trên laptop: dịch vụ chấm điểm gian lận bằng Rust gọi cuBLAS qua `cudarc` trên máy chủ, còn mọi kỹ sư vẫn phát triển và kiểm thử được trên laptop nhờ backend wgpu. Chương 31 kể tiếp phần đó.
+
+### 8. Đi qua một đêm gỡ lỗi: kernel chạy, kết quả toàn số không
+
+Phần này là tình huống minh họa, ghép từ những lỗi hay gặp, để bạn thấy các mảnh ghép ở trên va vào nhau thế nào.
+
+Minh viết kernel SAXPY đầu tiên trên máy chủ. Chương trình chạy, không báo lỗi, nhưng kết quả sai từ phần tử thứ một nghìn trở đi. Anh đi theo đúng thứ tự mà anh Tùng chỉ:
+
+1. **Nạp được module không?** Được. Nếu không, hãy nghi ngờ PTX biên dịch cho thế hệ mới hơn card.
+2. **Đủ luồng chưa?** Số luồng thật là *số block × số thread mỗi block*. Chia lấy phần nguyên xuống thay vì làm tròn lên thì phần tử ở cuối không ai lo.
+3. **Tham số có khớp không?** Đây là thủ phạm. Anh truyền `&n` với `n: usize`, 8 byte, vào chỗ kernel chờ `unsigned int`, 4 byte. Trình biên dịch Rust không thấy chữ ký bên C++, nên không thể cảnh báo.
+4. **Đã đồng bộ chưa?** Lệnh chạy bất đồng bộ. Đọc kết quả trước khi stream xong sẽ thấy dữ liệu cũ.
+
+Sau đêm đó, nhóm thêm một quy tắc: mỗi kernel chỉ được gọi từ *đúng một* hàm Rust, và chữ ký của hàm đó ghi kiểu tường minh.
+
+```rust
+// Minh họa: gói `unsafe` vào một hàm có chữ ký rõ ràng
+fn saxpy(stream: &Arc<CudaStream>, k: &CudaFunction, a: f32, x: &CudaSlice<f32>, y: &mut CudaSlice<f32>)
+    -> Result<(), DriverError>
+{
+    assert_eq!(x.len(), y.len());
+    let n = u32::try_from(x.len()).expect("mảng quá dài cho unsigned int");
+    let mut l = stream.launch_builder(k);
+    l.arg(&a).arg(x).arg(y).arg(&n);
+    // SAFETY: khớp `saxpy(float, const float*, float*, unsigned int)`;
+    // kernel chỉ chạm chỉ số < n, và cả hai mảng dài đúng n phần tử.
+    unsafe { l.launch(LaunchConfig::for_num_elems(n))? };
+    Ok(())
+}
+```
+
+Người gọi hàm này không thể truyền sai kiểu hay sai độ dài nữa. Đó là chính xác bài học của chương 19: không xóa được `unsafe`, nhưng thu nó lại còn một chỗ, và viết ra vì sao nó đúng.
 
 ## Góc chuyên sâu: an toàn dừng lại ở đâu
 
@@ -214,6 +245,8 @@ Thật dễ nói "Rust làm CUDA an toàn hơn", nhưng hãy chính xác về ph
 Rust bảo vệ **phía host**: bộ nhớ GPU không bị giải phóng hai lần, không bị dùng sau khi giải phóng, không bị rò rỉ; nhiều luồng CPU cùng đẩy lệnh vào stream không đua nhau; kích thước và kiểu dữ liệu chép qua lại luôn khớp. Đây là nơi phần lớn lỗi khó tìm của các dịch vụ CUDA chạy lâu ngày xuất hiện, nên lợi ích là thật.
 
 Rust **không** tự động bảo vệ **bên trong kernel**. Một kernel ghi ra ngoài biên, hai luồng cùng ghi một ô nhớ, quên `__syncthreads()` — những lỗi đó vẫn có thể xảy ra, dù kernel được viết bằng C++ hay Rust-CUDA. Công cụ như `compute-sanitizer` của NVIDIA vẫn cần thiết.
+
+{{fig:ch30-an-toan}}
 
 Một ranh giới rõ ràng giữa "phần đã được trình biên dịch kiểm chứng" và "phần cần con người kiểm tra" đã là một bước tiến lớn. Đó cũng chính là triết lý của `unsafe` ở chương 19, áp dụng cho một loại phần cứng mới.
 
@@ -270,6 +303,26 @@ Với `dynamic-loading`, chương trình của bạn biên dịch được trên
 2. Viết lại ví dụ SAXPY bằng wgpu theo khung chương 29. So sánh số dòng code và những gì bạn phải tự quản lý ở mỗi cách.
 3. (Cần GPU NVIDIA) Chạy ví dụ `cudarc` ở trên. Thêm một kernel nhân ma trận tiled dùng `__shared__` và `__syncthreads()`, rồi so sánh với `cudarc::cublas` gọi `sgemm` cho ma trận 1024×1024.
 4. Đọc README của Rust-CUDA và CubeCL. Lập một bảng so sánh: hỗ trợ GPU nào, cần toolchain gì, mức độ trưởng thành.
+
+## Lời giải tham khảo
+
+**Bài 1.** So cột `compute_cap` với 7.0. Ví dụ: RTX 3060 là 8.6, dùng được; GTX 1660 là 7.5, dùng được; GTX 1080 là 6.1, không dùng được.
+
+**Bài 2.** Lời giải saxpy bằng wgpu chạy thật nằm ở cuối chương 29. So sánh những gì bạn phải tự lo:
+
+| Việc | wgpu | `cudarc` |
+|---|---|---|
+| Khai báo cờ sử dụng cho buffer | Phải | Không |
+| Dựng pipeline và bind group | Phải | Không, truyền thẳng tham số |
+| Khớp tham số với kernel | Được kiểm tra lúc chạy | Tự lo, trong `unsafe` |
+| Kiểu phần tử của buffer | Không có, buffer chỉ là byte | Có, `CudaSlice<f32>` |
+| Đọc kết quả về | Qua buffer staging, map, poll | Một lời gọi `clone_dtoh` |
+
+CUDA gọn hơn; wgpu chặt hơn ở ranh giới với kernel, và chạy ở mọi nơi.
+
+**Bài 3.** Đừng nản khi `sgemm` của cuBLAS nhanh hơn kernel của bạn nhiều lần. Hãy so thêm với kernel `naive` của chính bạn để thấy phần chia khối đã mua được gì.
+
+**Bài 4.** README của các dự án này thay đổi nhanh, nên bảng đúng nhất là bảng bạn lập hôm nay. Ba cột đáng thêm: ngày commit gần nhất, phiên bản toolchain bắt buộc, và có ví dụ nhân ma trận chạy được không.
 
 ## Tóm tắt
 

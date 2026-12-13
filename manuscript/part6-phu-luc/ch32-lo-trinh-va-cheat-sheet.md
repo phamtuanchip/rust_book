@@ -3,6 +3,7 @@ chapter: 32
 title: "Lộ trình học tiếp và cheat sheet"
 part: 6
 code: code/chapter-32
+summary: "Một tấm bảng trắng, hai cột: những gì đã đổi, và những gì cố ý không đổi. Kèm cheat sheet và lộ trình học tiếp."
 ---
 
 # Chương 32. Lộ trình học tiếp và cheat sheet
@@ -35,6 +36,8 @@ Rồi anh Khoa viết những gì *không* thay đổi.
 
 Dịch vụ báo cáo nội bộ vẫn viết bằng Python — nó chạy mỗi đêm một lần, chậm vài phút cũng không sao, và nhóm dữ liệu viết Python nhanh hơn nhiều. Cổng quản trị web vẫn là TypeScript. Ba dịch vụ Go nhỏ vẫn là Go — chúng chạy ổn định, ít thay đổi, và không có lý do gì để động vào. Không ai đề xuất viết lại chúng.
 
+{{fig:ch32-truoc-sau}}
+
 — Đây là điều tôi muốn mọi người nhớ, — anh Khoa nói, gõ bút vào cột thứ hai. — Chúng ta không chuyển sang Rust. Chúng ta chuyển *những phần cần Rust* sang Rust.
 
 Chị Lan bổ sung một điều mà chị đã nghĩ suốt năm qua:
@@ -48,6 +51,24 @@ Vy giơ tay — cô vẫn giữ thói quen đó từ những ngày đầu:
 Minh không nói gì nhiều. Điện thoại của anh nằm úp trên bàn. Nó không rung lúc hai giờ sáng nữa — không phải vì hệ thống không bao giờ có sự cố, mà vì những sự cố còn lại là lỗi cấu hình, lỗi nghiệp vụ, lỗi của đối tác: những thứ có thể đọc log mà hiểu được. Loại sự cố "bộ nhớ bị hỏng, không ai biết vì sao" đã biến mất khỏi những phần hệ thống được viết lại.
 
 Câu chuyện của họ là hư cấu. Nhưng mỗi mảnh ghép trong đó — đêm sập vì lỗi C, những chiếc gai GC, bản dịch AI đầy lỗi biên dịch, mười hai lỗi cũ được tìm ra khi chạy song song, công cụ nhanh hơn trăm lần, GPU gọi thẳng từ dịch vụ — đều đã xảy ra, ở đâu đó, với những đội ngũ thật, như các chương trong Phần 4 và Phần 5 đã kể.
+
+## Cả cuốn sách trên một trang
+
+{{fig:ch32-ban-do}}
+
+Nếu có ngày bạn quay lại sách để tra một chuyện cụ thể, đây là lối tắt:
+
+| Bạn đang gặp | Đọc lại |
+|---|---|
+| Borrow checker từ chối, không hiểu vì sao | Chương 4, 5, rồi 10 |
+| Không biết trả lỗi thế nào cho gọn | Chương 7 |
+| Phân vân giữa generic và `dyn` | Chương 9, 17 |
+| Phải dịch code C sang Rust | Chương 13, 19, 20, 25 |
+| Chương trình đa luồng bị treo | Chương 15 |
+| Dịch vụ async bỗng dưng chậm | Chương 16, 24 |
+| Code đúng nhưng chậm | Chương 21, 27 |
+| Phải thuyết phục sếp | Chương 23 |
+| Có GPU mà chưa biết dùng vào đâu | Chương 28, 31 |
 
 ## Một chương trình gói gọn cuốn sách
 
@@ -79,6 +100,25 @@ Nếu bạn đọc chương trình đó và hiểu vì sao mỗi dòng được 
 | `fn f(s: String)` | Nhận quyền sở hữu |
 | `Box<T>` / `Rc<T>` / `Arc<T>` | Heap một chủ / nhiều chủ một luồng / nhiều chủ đa luồng |
 | `Cell` / `RefCell` / `Mutex` / `RwLock` | Sửa qua `&T` |
+
+Không chắc nên dùng kiểu nào? Đi theo sơ đồ này:
+
+{{fig:ch32-chon-con-tro}}
+
+### Đọc thông báo lỗi
+Những mã lỗi bạn sẽ gặp nhiều nhất trong vài tháng đầu. Gõ `rustc --explain E0502` để xem giải thích đầy đủ.
+
+| Mã | Trình biên dịch đang nói | Thử cách này trước |
+|---|---|---|
+| E0382 | Giá trị đã chuyển chủ mà vẫn bị dùng | Mượn bằng `&`; `clone` chỉ khi thật sự cần hai bản |
+| E0499 | Hai `&mut` cùng lúc | Thu ngắn phạm vi của mượn thứ nhất; `split_at_mut` |
+| E0502 | Vừa đọc vừa ghi | Lấy giá trị ra trước, rồi mới sửa |
+| E0505 | Chuyển chủ khi còn người mượn | Dùng xong mượn rồi mới chuyển |
+| E0597 | Giá trị chết trước người mượn | Khai báo nó ở phạm vi ngoài |
+| E0106 | Thiếu lifetime | Thêm `'a`, hoặc trả về kiểu sở hữu |
+| E0277 | Kiểu chưa cài trait cần có | Đọc dòng `required by`; thường là thiếu `derive` hoặc `Send` |
+| E0308 | Sai kiểu | So dòng `expected` với dòng `found` |
+| E0004 | `match` chưa phủ hết | Thêm nhánh; đừng vội dùng `_` |
 
 ### Lỗi
 | Viết | Nghĩa |
@@ -151,9 +191,18 @@ tokio::join!(a(), b());  tokio::spawn(async move { ... });   // async
 | **GPU / HPC / ML** | wgpu sâu, rust-gpu, cudarc, Burn, Candle, CubeCL | Kernel nhân ma trận tối ưu; suy luận mô hình nhỏ; mô phỏng hạt |
 | **WebAssembly** | wasm-bindgen, Leptos/Dioxus, WASI Component Model | Ứng dụng web xử lý ảnh chạy trong trình duyệt |
 
+**Ba mươi ngày đầu sau cuốn sách.** Nếu chưa biết bắt đầu từ đâu, hãy thử lịch này:
+
+1. *Tuần 1.* Viết lại một script bạn đang dùng hằng ngày bằng Rust. Nhỏ thôi, nhưng phải là thứ bạn *thật sự* dùng.
+2. *Tuần 2.* Thêm test, `clippy`, CI, và xử lý lỗi tử tế. Xóa hết `unwrap` ngoài test.
+3. *Tuần 3.* Đọc code của một crate bạn đang dùng. Bắt đầu từ `lib.rs`, rồi đi theo một hàm mà bạn hay gọi.
+4. *Tuần 4.* Gửi một đóng góp nhỏ cho một dự án mở: sửa tài liệu, thêm một ví dụ, hay nhận một issue gắn nhãn dành cho người mới.
+
 ## Viết Rust cùng AI agent: vài lời khuyên thực tế
 
 Cuốn sách này được viết vào thời điểm mà phần lớn lập trình viên đã làm việc cùng AI hằng ngày. Dưới đây là những gì nhóm của Minh — và nhiều đội ngũ thật — rút ra sau một năm.
+
+{{fig:ch32-ai}}
 
 - **Để trình biên dịch làm người review đầu tiên.** Đừng đọc code AI sinh ra trước khi nó biên dịch sạch, không cảnh báo, và qua `cargo clippy -- -D warnings`. Những gì trình biên dịch bắt được, bạn không cần bắt.
 - **Chuẩn bị đáp án trước khi nhờ AI viết.** Test với dữ liệu vàng, property test, bản tham chiếu đơn giản. AI giỏi viết code *trông* đúng; test cho biết nó *có* đúng không.

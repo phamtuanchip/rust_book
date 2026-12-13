@@ -3,7 +3,8 @@
 //! Tren may khong co GPU (vd. CI), co the thay adapter phan mem nhu llvmpipe (lavapipe) hoac WARP.
 
 fn main() {
-    let instance = wgpu::Instance::default();
+    // `_from_env`: cho phep chon backend bang bien moi truong WGPU_BACKEND (Instance::default() thi khong).
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
     if adapters.is_empty() {
         println!("Khong tim thay adapter nao (may khong co GPU/driver Vulkan, DX12, Metal hay GL).");

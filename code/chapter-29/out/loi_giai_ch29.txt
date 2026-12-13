@@ -1,0 +1,4 @@
+bai 1: 4 workgroup, 24 luong thua; y[..4] = [1.0, 3.0, 5.0, 7.0]
+naive     dung pipeline  15.72 ms | moi lan chay  24.44 ms
+tiled     dung pipeline  64.92 ms | moi lan chay  20.25 ms
+khoi_2x2  dung pipeline  22.53 ms | moi lan chay  13.44 ms

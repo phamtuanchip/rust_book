@@ -1,0 +1,3 @@
+bai 1: mang [64, 256, 128, 10] + softmax, 8192 mau, xac suat lech toi da 2.7e-7
+bai 2: giu tren GPU 11.73 ms | chep ve CPU giua cac lop 26.07 ms
+bai 5: 1002 mau sat nguong (cach lop thu hai duoi 0.01), 0 mau GPU va CPU bat dong

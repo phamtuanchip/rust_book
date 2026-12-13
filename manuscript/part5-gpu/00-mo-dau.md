@@ -1,6 +1,7 @@
 ---
 title: "Phần 5 — Rust và GPU: phát hiện gian lận trong mười mili giây"
 intro: true
+summary: "Từ kiến trúc GPU tới compute shader tự viết, lý thuyết CUDA, và những dự án Rust đang khai thác GPU trực tiếp."
 ---
 
 # Phần 5 — Rust và GPU: phát hiện gian lận trong mười mili giây

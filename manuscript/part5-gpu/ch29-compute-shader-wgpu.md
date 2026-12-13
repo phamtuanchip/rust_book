@@ -3,6 +3,7 @@ chapter: 29
 title: "Compute shader với wgpu: chạy thẳng trên GPU"
 part: 5
 code: code/chapter-29
+summary: "Bảy bước để đưa một phép tính lên GPU, rồi một phép nhân ma trận chia khối. Tất cả chạy thật, không qua hộp đen nào."
 ---
 
 # Chương 29. Compute shader với wgpu: chạy thẳng trên GPU
@@ -40,6 +41,8 @@ Mọi chương trình compute trên GPU, dù dùng wgpu, Vulkan, Metal hay CUDA,
 6. **Command encoder → compute pass → dispatch → submit.** Ghi một chuỗi lệnh — "dùng pipeline này, với bind group này, chạy bấy nhiêu workgroup" — rồi gửi cả chuỗi cho GPU. Điểm quan trọng: GPU chạy **bất đồng bộ** với CPU. `submit` trả về ngay, trước khi GPU bắt đầu làm việc.
 7. **Đọc kết quả.** Chép kết quả sang một buffer "staging" có cờ `MAP_READ`, yêu cầu map nó (`map_async`), chờ GPU hoàn thành (`device.poll`), rồi đọc dữ liệu.
 
+{{fig:ch29-bay-buoc}}
+
 Thư viện tiện ích của chương gói các bước này lại, để các ví dụ tập trung vào phần quan trọng:
 
 {{code:chapter-29/src/lib.rs}}
@@ -62,6 +65,8 @@ Một vài chi tiết của wgpu 31 đáng để ý khi đọc code:
 **`global_invocation_id.x`** là chỉ số toàn cục của invocation hiện tại — tức là chỉ số phần tử mà nó phụ trách. Invocation số 0 cộng phần tử 0, invocation số 1 cộng phần tử 1, và cứ thế.
 
 **Kiểm tra biên.** Số phần tử thường không chia hết cho 256, nên workgroup cuối cùng có thể có những invocation "thừa", với chỉ số vượt quá kích thước mảng. Chúng phải dừng lại: `if (i < arrayLength(&out))`. GPU không có kiểm tra biên tự động như Rust. WGSL và wgpu đảm bảo truy cập ngoài biên không gây hành vi không xác định — truy cập bị kẹp vào trong biên hoặc bị bỏ qua — nhưng kết quả sẽ sai. Lớp an toàn của wgpu ngăn thảm họa; nó không ngăn lỗi logic.
+
+{{fig:ch29-chia-viec}}
 
 {{bin:chapter-29/gpu_vector_add}}
 
@@ -93,6 +98,8 @@ Mỗi workgroup gồm 16 × 16 invocation, phụ trách một khối 16 × 16 c�
 4. `workgroupBarrier()` lần nữa — chờ cho đến khi mọi invocation đã dùng xong khối hiện tại, trước khi vòng sau ghi đè lên nó.
 5. Lặp lại với khối tiếp theo dọc theo hàng của A và cột của B.
 
+{{fig:ch29-tiled}}
+
 Kết quả: mỗi phần tử được đọc từ bộ nhớ global một lần cho mỗi workgroup thay vì một lần cho mỗi invocation — **số lần đọc global giảm khoảng 16 lần**.
 
 Ở biên ma trận không chia hết cho 16, các ô ngoài ma trận được gán 0. Shader dùng `if` để chỉ đọc storage buffer khi chỉ số hợp lệ: `select` chọn giữa hai giá trị đã được đánh giá, không phải cơ chế đọc có điều kiện. Điều quan trọng là mọi invocation vẫn đi đến cả hai `workgroupBarrier()`; không `return` sớm từ riêng các luồng ở rìa. Từ thư mục `code`, chạy `cargo run --locked --release -p chapter-29 --bin gpu_matmul -- 17` để thử trường hợp phải chia hai ô 16×16 theo mỗi chiều.
@@ -100,6 +107,8 @@ Kết quả: mỗi phần tử được đọc từ bộ nhớ global một lầ
 {{bin:chapter-29/gpu_matmul}}
 
 {{out:chapter-29/gpu_matmul}}
+
+{{fig:ch29-matmul}}
 
 Trên GPU tích hợp Intel Iris Xe của máy tác giả, GPU nhanh hơn CPU một luồng khoảng **4 đến 6 lần**. Lưu ý rằng thời gian GPU ở đây *bao gồm* cả biên dịch pipeline, gửi lệnh và chép kết quả về CPU — vì hàm tiện ích `run` dựng lại pipeline mỗi lần gọi. Thời gian tính thật sự trên GPU còn ngắn hơn nhiều; bài tập 2 mời bạn đo riêng nó.
 
@@ -118,15 +127,27 @@ Có, và rất nhiều. Đây là những bước tối ưu tiếp theo, theo th
 
 Các thư viện như cuBLAS của NVIDIA, hay kernel của Burn và CubeCL, áp dụng tất cả những kỹ thuật này và nhiều hơn nữa. Nhân ma trận tối ưu là cả một nghề riêng — có những kỹ sư dành cả sự nghiệp cho nó.
 
+:::can-than Uniform và quy tắc căn chỉnh
+Struct của Rust và struct của WGSL không tự động giống nhau. Trong WGSL, `vec3<f32>` chiếm 12 byte nhưng phải bắt đầu ở địa chỉ chia hết cho 16. Hai struct dưới đây khớp nhau *chỉ vì* có trường đệm:
+
+```rust
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct ThamSo {
+    buoc: f32,
+    _dem: [f32; 3],      // thiếu dòng này, GPU đọc nhầm `huong`
+    huong: [f32; 3],
+    n: u32,              // lấp đúng 4 byte cuối
+}
+// WGSL: struct ThamSo { buoc: f32, huong: vec3<f32>, n: u32 }
+```
+
+Cách tránh đơn giản nhất: dùng `vec4`, hoặc chỉ dùng `f32` và `u32` trong uniform.
+:::
+
 ## Góc chuyên sâu: hành trình từ WGSL tới phần cứng
 
-```text
-WGSL ──naga──► SPIR-V ──► driver Vulkan ──► mã máy GPU (Intel/AMD/NVIDIA)
-          └──► MSL    ──► Metal (Apple)
-          └──► HLSL   ──► DXC ──► DirectX 12
-          └──► GLSL   ──► OpenGL / WebGL
-WGSL nguyên bản  ──────► trình duyệt (WebGPU) ──► một trong các đường trên
-```
+{{fig:ch29-naga}}
 
 Mỗi nền tảng GPU có ngôn ngữ shader riêng: Vulkan dùng SPIR-V, Apple dùng MSL, Microsoft dùng HLSL, OpenGL dùng GLSL. Viết shader cho tất cả nghĩa là viết bốn lần — hoặc dùng một trình biên dịch dịch từ một ngôn ngữ sang tất cả.
 
@@ -146,6 +167,21 @@ Mỗi nền tảng GPU có ngôn ngữ shader riêng: Vulkan dùng SPIR-V, Apple
 2. Sửa `gpu_matmul` để tạo pipeline và bind group một lần, chỉ đo phần gửi lệnh và đọc kết quả. So sánh lại với CPU.
 3. Cài đặt kernel trong đó mỗi invocation tính một khối 2 × 2 ô, và đo hiệu năng.
 4. Biên dịch ví dụ `gpu_vector_add` sang WebAssembly cùng WebGPU (target `wasm32-unknown-unknown`, wgpu feature `webgpu`) và chạy trong trình duyệt.
+
+## Lời giải tham khảo
+
+Hai kernel của bài 1 và bài 3 nằm chung một file WGSL:
+
+{{code:chapter-29/src/shaders/loi_giai.wgsl}}
+
+{{bin:chapter-29/loi_giai_ch29}}
+
+{{out:chapter-29/loi_giai_ch29}}
+
+- **Bài 1.** Nếu bỏ phép kiểm tra `i < s.n`, với 1000 phần tử sẽ có 24 luồng thừa. wgpu không cho chúng ghi ra ngoài buffer, nhưng một truy cập bị *kẹp* vào biên có thể ghi đè phần tử cuối cùng.
+- **Bài 2.** Riêng việc dựng pipeline `tiled` trong lần chạy này tốn khoảng 65 ms, gấp ba lần một lần tính. Đó là lý do ứng dụng thật dựng mọi pipeline lúc khởi động. (Driver thường nhớ lại shader đã dịch, nên số này dao động nhiều giữa các lần chạy.)
+- **Bài 3.** Kernel 2 × 2 nhanh nhất trên máy này: 13,4 ms, so với 24,4 ms của `naive` và 20,3 ms của `tiled`. Nó chỉ làm một việc: mỗi số đọc lên được dùng *hai* lần, từ thanh ghi. Không cần bộ nhớ workgroup, không cần rào. Kỹ thuật đơn giản hơn lại thắng trên phần cứng này; trên GPU rời, thứ tự có thể khác. Hãy đo.
+- **Bài 4.** Phần khó không nằm ở shader mà ở phía host: trên web, không được chặn luồng để chờ. `device.poll` và `pollster::block_on` phải nhường chỗ cho `async`/`await`.
 
 ## Tóm tắt
 

@@ -3,6 +3,7 @@ chapter: 28
 title: "Kiến trúc GPU và mô hình lập trình"
 part: 5
 code: code/chapter-28
+summary: "Hàng nghìn làn tính toán chạy cùng một lệnh. GPU khác CPU ở đâu, và Rust nói chuyện với nó bằng những con đường nào."
 ---
 
 # Chương 28. Kiến trúc GPU và mô hình lập trình
@@ -37,7 +38,11 @@ Cách dễ nhất để hiểu sự khác biệt là một phép so sánh.
 
 **GPU giống một sân vận động đầy học sinh tiểu học.** Mỗi em chỉ biết làm phép tính đơn giản, và làm khá chậm. Nhưng có hàng nghìn em, và nếu bạn cần cộng một triệu cặp số, cả sân vận động cùng làm sẽ xong nhanh hơn nhiều so với vài vị giáo sư. GPU có rất nhiều đơn vị tính toán đơn giản, ít bộ đệm cho mỗi đơn vị, gần như không có dự đoán nhánh. Mục tiêu: hoàn thành *rất nhiều* phép tính giống nhau, chấp nhận mỗi phép tính riêng lẻ chậm. Đó là tối ưu **thông lượng**.
 
+{{fig:ch28-cpu-gpu}}
+
 Một điểm khéo léo trong thiết kế GPU: khi một nhóm luồng phải chờ dữ liệu từ bộ nhớ — mất hàng trăm chu kỳ — phần cứng không ngồi chờ, mà chuyển ngay sang chạy một nhóm luồng khác đã sẵn sàng. Có đủ nhiều nhóm luồng, độ trễ bộ nhớ bị "che" hoàn toàn. Đó là lý do GPU cần *rất nhiều* công việc song song để chạy hiệu quả — vài trăm phần tử là không đủ.
+
+{{fig:ch28-che-do-tre}}
 
 ### 2. SIMT: một lệnh, nhiều luồng
 
@@ -46,6 +51,20 @@ GPU gom các luồng thành nhóm, và mọi luồng trong một nhóm **chạy 
 Điều gì xảy ra khi các luồng trong cùng một warp gặp một câu lệnh `if`, và một số luồng đi nhánh `then` còn số khác đi nhánh `else`? Vì phần cứng chỉ chạy được một lệnh tại một thời điểm cho cả nhóm, nó chạy **cả hai nhánh lần lượt**: trước hết chạy nhánh `then` với những luồng đi nhánh `else` bị "tắt", rồi chạy nhánh `else` với những luồng còn lại bị tắt. Hiện tượng này gọi là **divergence** (phân kỳ), và nó có thể làm hiệu năng giảm một nửa hoặc tệ hơn.
 
 Quy tắc thực tế: trong code GPU, tránh những nhánh rẽ phụ thuộc vào dữ liệu khi có thể. Thay `if` bằng phép tính số học (`max`, `select`, nhân với 0 hoặc 1) thường nhanh hơn.
+
+{{fig:ch28-phan-ky}}
+
+Trong WGSL, việc đó thường trông như sau:
+
+```wgsl
+// Hai nhánh: cả nhóm có thể phải đi cả hai
+if (x > 0.0) { y = x; } else { y = 0.0; }
+
+// Một phép tính, không nhánh nào
+y = max(x, 0.0);
+```
+
+Đừng lo về mọi câu `if`. Nhánh mà *cả nhóm cùng đi một hướng*, chẳng hạn kiểm tra một cờ trong uniform, gần như không tốn gì. Chỉ nhánh phụ thuộc vào dữ liệu riêng của từng luồng mới gây phân kỳ.
 
 ### 3. Phân cấp công việc
 
@@ -64,6 +83,8 @@ Bảng này đáng được đánh dấu trang — bạn sẽ quay lại nó nhi
 
 Cấp quan trọng nhất là **workgroup**: các invocation trong cùng một workgroup chạy trên cùng một đơn vị tính toán của GPU (NVIDIA gọi là SM — *Streaming Multiprocessor*; AMD gọi là CU — *Compute Unit*), chia sẻ được một vùng bộ nhớ nhanh, và có thể chờ nhau tại một rào đồng bộ. Các invocation ở workgroup khác nhau thì không thể chia sẻ hay đồng bộ trực tiếp.
 
+{{fig:ch28-phan-cap}}
+
 ### 4. Phân cấp bộ nhớ
 
 | Bộ nhớ | Phạm vi | Tốc độ |
@@ -79,6 +100,8 @@ Chênh lệch tốc độ giữa các tầng là hàng chục đến hàng trăm
 2. **Đọc bộ nhớ global theo khối liên tục** (*coalesced access*). Khi 32 luồng của một warp đọc 32 phần tử liền nhau, phần cứng gộp thành một lần đọc lớn. Khi chúng đọc 32 phần tử rải rác, đó là 32 lần đọc riêng lẻ. Đây chính là bài học về cache trong chương 21, nhưng ở quy mô GPU.
 3. **Dùng lại dữ liệu trong shared memory.** Nếu nhiều luồng cần cùng một dữ liệu, hãy để chúng hợp tác nạp nó vào shared memory một lần, rồi cùng đọc từ đó. Chương 29 minh họa kỹ thuật này với phép nhân ma trận chia khối.
 
+{{fig:ch28-bo-nho}}
+
 ### 5. Các con đường từ Rust tới GPU
 
 | Con đường | Chạy trên | Ngôn ngữ kernel | Khi nào dùng |
@@ -91,6 +114,8 @@ Chênh lệch tốc độ giữa các tầng là hàng chục đến hàng trăm
 | Vulkan trực tiếp (`ash`), Metal (`objc2-metal`) | API gốc | GLSL/SPIR-V/MSL | Kiểm soát tối đa, đổi lại rất nhiều code |
 
 Có hai câu hỏi cần trả lời khi chọn con đường: **phía host** — code Rust trên CPU nói chuyện với GPU qua API nào? — và **phía kernel** — code chạy trên GPU được viết bằng ngôn ngữ gì?
+
+{{fig:ch28-duong-di}}
 
 **wgpu** là lựa chọn mặc định của sách này, vì một lý do thực tế: nó chạy trên *mọi* GPU. Cùng một chương trình chạy trên card NVIDIA của máy chủ, GPU Intel tích hợp trong laptop của bạn, chip Apple Silicon, và cả trong trình duyệt qua WebGPU. Kernel viết bằng WGSL — ngôn ngữ shader của WebGPU, cú pháp hơi giống Rust. Chương 29 và 31 dùng wgpu.
 
@@ -120,6 +145,25 @@ wgpu dùng ownership, lifetime và một lớp kiểm tra lúc chạy (*validati
 
 Đó là lý do wgpu được tin dùng rộng rãi: Firefox dùng nó để cài đặt WebGPU; Deno dùng nó để cung cấp WebGPU ngoài trình duyệt; engine game Bevy xây toàn bộ phần đồ họa trên nó.
 
+## Ước lượng trước khi viết: có đáng đưa lên GPU không?
+
+Trước khi viết một dòng shader, Minh tập được thói quen làm một phép chia trên giấy. Câu hỏi là: *thời gian chép dữ liệu so với thời gian tính là bao nhiêu?*
+
+Lấy một GPU rời giả định, nối qua PCIe với tốc độ thực tế khoảng 20 GB mỗi giây, và tính được khoảng 5 nghìn tỷ phép tính mỗi giây (5 TFLOPS) trên thực tế. Hai con số này chỉ để minh họa; hãy thay bằng số đo của máy bạn.
+
+| Bài toán | Dữ liệu phải chép | Chép | Tính | Đáng không? |
+|---|---|---|---|---|
+| Cộng hai vector 1 triệu số | 12 MB | 0,6 ms | 0,0002 ms | Không. Chép lâu hơn tính ba nghìn lần |
+| Nhân ma trận 1024 × 1024 | 12 MB | 0,6 ms | 0,4 ms | Tùy. Hai bên ngang nhau |
+| Nhân ma trận 8192 × 8192 | 805 MB | 40 ms | 220 ms | Có. Tính chiếm phần lớn |
+| Mạng 100 lớp, dữ liệu nằm sẵn trên GPU | chỉ đầu vào | nhỏ | lớn | Có, và càng nhiều lớp càng đáng |
+
+Hai dòng đầu cùng chép 12 MB, nhưng dòng thứ hai làm nhiều phép tính hơn hai nghìn lần. Tỉ lệ *phép tính trên mỗi byte* đó là con số quan trọng nhất khi quyết định, và bạn tính được nó trước khi viết code.
+
+:::hoi GPU tích hợp có phải chép không?
+GPU tích hợp dùng chung RAM với CPU nên không đi qua PCIe. Tuy vậy, wgpu vẫn chép dữ liệu sang vùng nhớ dành cho GPU, rồi chép về qua một buffer staging. Rẻ hơn nhiều so với GPU rời, nhưng không miễn phí. Chương 31 đo được điều này ngay trên laptop của tác giả.
+:::
+
 ## Lỗi thường gặp
 
 - **Mang bài toán nhỏ lên GPU.** Chi phí khởi tạo, chép dữ liệu và gửi lệnh lớn hơn lợi ích. GPU chỉ thắng khi dữ liệu lớn và phép tính đủ dày.
@@ -132,6 +176,16 @@ wgpu dùng ownership, lifetime và một lớp kiểm tra lúc chạy (*validati
 1. Chạy `gpu_info` trên máy của bạn. So sánh giới hạn của GPU thật với adapter phần mềm.
 2. Ép wgpu dùng một backend cụ thể bằng biến môi trường `WGPU_BACKEND=vulkan` (hoặc `dx12`, `metal`, `gl`), và quan sát danh sách adapter thay đổi thế nào.
 3. Tra thông số GPU của bạn — số SM hoặc CU, tần số, băng thông bộ nhớ — và tính số phép cộng `f32` tối đa mỗi giây theo lý thuyết. So sánh với CPU của bạn.
+
+## Lời giải tham khảo
+
+**Bài 1.** Trên máy tác giả, adapter phần mềm báo giới hạn *giống hệt* GPU thật: 1024 invocation, 32 KiB. Bài học: `limits()` cho biết cái gì *chạy được*, không cho biết chạy *nhanh tới đâu*. Muốn chọn adapter, hãy nhìn `device_type` trước.
+
+**Bài 2.** Với `WGPU_BACKEND=vulkan`, máy tác giả chỉ còn một adapter. Một chi tiết dễ vấp: trong wgpu 31, `Instance::default()` *không* đọc biến môi trường. Vì vậy `gpu_info` tạo instance bằng `new_without_display_handle_from_env()`.
+
+**Bài 3.** Công thức là *số đơn vị × số làn mỗi đơn vị × tần số*. Ví dụ, một GPU tích hợp có 96 đơn vị, mỗi đơn vị 8 làn `f32`, chạy ở 1,3 GHz: 96 × 8 × 1,3 tỷ, khoảng **1 nghìn tỷ** phép cộng mỗi giây. Một CPU tám nhân, mỗi nhân làm được hai phép cộng vector 8 làn mỗi chu kỳ ở 4 GHz: 8 × 2 × 8 × 4 tỷ, khoảng **0,5 nghìn tỷ**.
+
+Chỉ gấp đôi, trên giấy. Con số đó nhắc ta hai điều. Một là so sánh "GPU nhanh gấp một trăm lần" thường là so với *một luồng CPU không dùng SIMD*. Hai là khoảng cách thật sự chỉ mở ra với GPU rời, có nhiều nghìn làn và bộ nhớ riêng băng thông rất cao.
 
 ## Tóm tắt
 
