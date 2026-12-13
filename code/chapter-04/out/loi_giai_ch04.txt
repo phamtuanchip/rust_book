@@ -1,0 +1,6 @@
+dang o pham vi trong cung
+xoa tep trong.tmp
+ra pham vi giua
+xoa tep giua.tmp
+xin chao, cap phat lai: false
+xoa tep ngoai.tmp

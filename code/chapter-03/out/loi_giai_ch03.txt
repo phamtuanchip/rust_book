@@ -1,0 +1,5 @@
+bai 1: n lon nhat = 20, 20! = Some(2432902008176640000)
+bai 2: 100 C = Some(212.0) F, 32 F = Some(0.0) C
+bai 3: 1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz
+bai 4: 1134903170
+bai 5: Some(3500000) va None

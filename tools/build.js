@@ -7,6 +7,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const MarkdownIt = require('markdown-it');
 const hljs = require('highlight.js');
+const { Drawing, rosette } = require('./svg');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'manuscript');
@@ -17,15 +18,39 @@ const REPO = 'https://github.com/phamtuanchip/rust_book';
 const meta = readMeta(path.join(ROOT, 'metadata.yaml'));
 const BOOK_TITLE = `${meta.title} — ${meta.subtitle}`;
 
-const md = new MarkdownIt({
-  html: true,
-  linkify: true,
-  highlight(str, lang) {
-    const l = ({ toml: 'ini', wgsl: 'rust', cu: 'cpp', sh: 'bash' })[lang] || lang;
-    const body = l && hljs.getLanguage(l) ? hljs.highlight(str, { language: l }).value : md.utils.escapeHtml(str);
-    return `<pre class="hljs"><code>${body}</code></pre>`;
-  },
-});
+const LANG_NAME = { rust: 'Rust', toml: 'TOML', bash: 'Dòng lệnh', sh: 'Dòng lệnh', powershell: 'PowerShell', text: '', c: 'C', cpp: 'C++', java: 'Java', go: 'Go', python: 'Python', wgsl: 'WGSL', js: 'JavaScript', javascript: 'JavaScript', cu: 'CUDA C++', html: 'HTML', json: 'JSON', yaml: 'YAML', asm: 'Hợp ngữ', markdown: 'Markdown' };
+const md = new MarkdownIt({ html: true, linkify: true });
+function highlightCode(str, lang) {
+  const l = ({ toml: 'ini', wgsl: 'rust', cu: 'cpp', sh: 'bash', asm: 'x86asm' })[lang] || lang;
+  return l && l !== 'text' && hljs.getLanguage(l) ? hljs.highlight(str, { language: l }).value : md.utils.escapeHtml(str);
+}
+// Một khối code có ba dạng: mã nguồn (kèm đường dẫn file), kết quả chạy, và thông báo của trình biên dịch.
+md.renderer.rules.fence = (tokens, i) => {
+  const info = tokens[i].info.trim().split(/\s+/), lang = info[0] || 'text';
+  const file = (info.find((x) => x.startsWith('file=')) || '').slice(5), str = tokens[i].content.replace(/\n$/, '');
+  const compiler = lang === 'text' && /^(error|warning)(\[E\d+\])?:/m.test(str);
+  const out = info.includes('out');
+  let label = '', cls = 'code';
+  if (file) label = `<a href="${REPO}/blob/main/${file}">${file}</a>`;
+  else if (out) { label = 'Kết quả chạy'; cls += ' code-out'; }
+  else if (compiler) { label = 'Trình biên dịch trả lời'; cls += ' code-err'; }
+  else label = LANG_NAME[lang] ?? lang;
+  let body = highlightCode(str, lang);
+  if (compiler) body = body.replace(/^((?:error|warning)(?:\[E\d+\])?:.*)$/gm, '<b class="e1">$1</b>').replace(/^(\s*\|?.*?)([\^]+|-{3,})(.*)$/gm, '$1<b class="e2">$2</b>$3').replace(/^(\s*= ?)?(help|note):/gm, '$1<b class="e3">$2</b>:');
+  const lines = str.split('\n').length;
+  return `<figure class="${cls}${lines > 46 ? ' code-long' : ''}" data-lines="${lines}"><figcaption>${label ? `<span>${label}</span>` : '<span></span>'}</figcaption><pre tabindex="0"><code>${body}</code></pre></figure>\n`;
+};
+// "chương 15" trong thân bài tự thành liên kết tới chương đó.
+const HREF = {};
+md.renderer.rules.text = (tokens, i, o, env) => {
+  const out = md.utils.escapeHtml(tokens[i].content);
+  let link = 0;
+  for (let j = 0; j < i; j++) link += tokens[j].type === 'link_open' ? 1 : tokens[j].type === 'link_close' ? -1 : 0;
+  if (link || !env?.self) return out;
+  return out.replace(/([Cc]hương) (\d{1,2})(?!\d|[.,]\d)/g, (m, w, n) => (HREF[n] && Number(n) !== env.self ? `<a class="xref" href="${HREF[n]}">${w} ${n}</a>` : m));
+};
+md.renderer.rules.table_open = () => '<div class="table-wrap"><table>\n';
+md.renderer.rules.table_close = () => '</table></div>\n';
 
 // ---------- doc nguon ----------
 function readMeta(file) {
@@ -59,7 +84,7 @@ function loadChapters() {
     .filter((f) => f.endsWith('.md'))
     .sort((a, b) => path.relative(SRC, a).localeCompare(path.relative(SRC, b)))
     .map((file) => {
-      const { fm, body } = parseFrontMatter(fs.readFileSync(file, 'utf8'));
+      const { fm, body } = parseFrontMatter(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
       const rel = path.relative(SRC, file).replace(/\\/g, '/');
       // Trang mở đầu mỗi phần đều tên 00-mo-dau.md -> thêm tên thư mục phần để không trùng.
       const base = path.basename(file, '.md');
@@ -105,86 +130,210 @@ function inlineCode(src) {
       const f = codePath(kind, p);
       if (!fs.existsSync(f)) throw new Error(`Thieu file code: ${path.relative(ROOT, f)}`);
       const lang = EXT_LANG[path.extname(f).slice(1)] || 'text';
-      const label = `<div class="code-label">${path.relative(ROOT, f).replace(/\\/g, '/')}</div>`;
-      return label + '\n\n```' + lang + '\n' + fs.readFileSync(f, 'utf8').replace(/\s+$/, '') + '\n```';
+      const rel = path.relative(ROOT, f).replace(/\\/g, '/');
+      const ticks = /^\s*```/m.test(fs.readFileSync(f, 'utf8')) ? '````' : '```';
+      return ticks + lang + ' file=' + rel + '\n' + fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace(/\s+$/, '') + '\n' + ticks;
     })
     .replace(/\{\{out:([^}]+)\}\}/g, (_, p) => {
       const f = codePath('out', p);
       if (!fs.existsSync(f)) return '> *Chạy ví dụ trên máy bạn để xem kết quả.*';
-      return '<div class="code-label">Kết quả chạy</div>\n\n```text\n' + fs.readFileSync(f, 'utf8').replace(/\s+$/, '') + '\n```';
+      return '```text out\n' + fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace(/\s+$/, '') + '\n```';
     });
 }
 
-const render = (c) => md.render(inlineCode(c.body));
+// ---------- hình minh họa: figures/*.js, chèn bằng {{fig:ten-hinh}} ----------
+const FIGURES = {};
+for (const f of fs.existsSync(path.join(ROOT, 'figures')) ? fs.readdirSync(path.join(ROOT, 'figures')).filter((x) => x.endsWith('.js')).sort() : []) {
+  for (const [id, fig] of Object.entries(require(path.join(ROOT, 'figures', f)))) {
+    if (FIGURES[id]) throw new Error(`Trung ten hinh: ${id}`);
+    FIGURES[id] = fig;
+  }
+}
+const strip = (s) => s.replace(/[`*]/g, '');
+function figureHtml(id, number) {
+  const fig = FIGURES[id];
+  if (!fig) throw new Error(`Thieu hinh: ${id}`);
+  const name = number ? `Hình ${number}` : 'Hình';
+  const draw = (fn, key, alt) => { const d = new Drawing(key); fn(d); return d.svg(strip(alt)); };
+  const cap = `<figcaption><strong>${name}.</strong> ${md.renderInline(fig.cap)}</figcaption>`;
+  if (fig.steps) {
+    const steps = fig.steps.map((st, i) => `<li class="step"><p class="step-cap"><span class="step-no">Bước ${i + 1}</span> ${md.renderInline(st.cap)}</p>${draw(st.draw, `${id}-${i + 1}`, st.alt || st.cap)}</li>`).join('');
+    return `<figure class="figure stepped" id="${id}"><ol class="steps">${steps}</ol>${cap}</figure>\n`;
+  }
+  return `<figure class="figure" id="${id}"><div class="canvas">${draw(fig.draw, id, fig.alt || fig.cap)}</div>${cap}</figure>\n`;
+}
 
-function renderChapterHtml(c) {
-  const env = {};
-  const tokens = md.parse(inlineCode(c.body), env);
-  const sections = [];
-  const ids = new Set();
-  tokens.forEach((token, i) => {
-    if (token.type !== 'heading_open' || token.tag !== 'h2') return;
-    const heading = tokens[i + 1];
-    const label = (heading.children || []).map((item) =>
-      item.type === 'text' || item.type === 'code_inline' ? item.content : '').join('');
-    const slug = label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'muc';
-    let id = slug;
-    for (let n = 2; ids.has(id); n++) id = slug + '-' + n;
+// Hộp ghi chú:  :::meo Tiêu đề ... :::   (loại: meo, nho, can-than, thuc-te, hoi)
+const NOTE = { meo: 'Mẹo', nho: 'Ghi nhớ', 'can-than': 'Cẩn thận', 'thuc-te': 'Trong thực tế', hoi: 'Thử đoán trước' };
+function notes(src) {
+  let fence = null, open = null;
+  return src.split('\n').map((line) => {
+    const f = line.match(/^\s*(`{3,})/);
+    if (f) { if (!fence) fence = f[1]; else if (f[1].length >= fence.length) fence = null; return line; }
+    if (fence) return line;
+    const m = line.match(/^:::([a-z-]+)\s*(.*)$/);
+    if (m) {
+      if (!NOTE[m[1]]) throw new Error(`Loai ghi chu la: ${m[1]}`);
+      open = m[1];
+      const title = md.renderInline(m[2] || NOTE[open]);
+      return open === 'hoi' ? `<details class="note note-hoi"><summary>${title}</summary>\n` : `<aside class="note note-${open}"><p class="note-title">${title}</p>\n`;
+    }
+    if (/^:::\s*$/.test(line) && open) { const t = open === 'hoi' ? '</details>' : '</aside>'; open = null; return `\n${t}\n`; }
+    return line;
+  }).join('\n');
+}
+
+const slugify = (label) => label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'muc';
+const SECTION = [[/^Mục tiêu/, 'muc-tieu'], [/^Câu chuyện/, 'chuyen'], [/^Góc chuyên sâu/, 'sau'], [/^Lỗi thường gặp/, 'loi'], [/^Bài tập/, 'bai-tap'], [/^Lời giải/, 'loi-giai'], [/^Tóm tắt/, 'tom-tat']];
+
+/** Dựng thân một chương: gom mỗi mục h2 thành <section>, đánh số hình, gắn id cho tiêu đề. */
+function renderChapter(c) {
+  let nfig = 0;
+  const figs = [];
+  if (!HREF[1]) for (const x of loadChapters()) if (x.num) HREF[x.num] = x.href;
+  const prefix = c.num ? `${c.num}.` : '';
+  let src = notes(inlineCode(c.body)).replace(/^\{\{fig:([\w-]+)\}\}\s*$/gm, (_, id) => {
+    figs.push(figureHtml(id, c.num ? prefix + ++nfig : ''));
+    return `<!--fig${figs.length - 1}-->`;
+  }).replace(/\{\{hinh:([\w-]+)\}\}/g, (_, id) => `[[hinh:${id}]]`);
+  const numbers = {};
+  for (const m of figs.map((f) => f.match(/id="([^"]+)".*?<figcaption><strong>(Hình [\d.]*\d)\./s)).filter(Boolean)) numbers[m[1]] = m[2];
+  const env = { self: c.num || -1 };
+  const tokens = md.parse(src, env);
+  const ids = new Set(), sections = [];
+  tokens.forEach((t, i) => {
+    if (t.type !== 'heading_open' || (t.tag !== 'h2' && t.tag !== 'h3')) return;
+    const label = (tokens[i + 1].children || []).map((x) => (x.type === 'text' || x.type === 'code_inline' ? x.content : '')).join('');
+    let id = slugify(label);
+    for (let n = 2; ids.has(id); n++) id = `${slugify(label)}-${n}`;
     ids.add(id);
-    token.attrSet('id', id);
-    sections.push('<li><a href="#' + id + '">' + md.utils.escapeHtml(label) + '</a></li>');
+    t.attrSet('id', id);
+    sections.push({ level: t.tag === 'h2' ? 2 : 3, id, label });
   });
-  const toc = sections.length > 1 ? '<nav class="chapter-toc" aria-label="Trong chương này"><strong>Trong chương này</strong><ul>' + sections.join('') + '</ul></nav>' : '';
-  const body = md.renderer.render(tokens, md.options, env);
-  return body.replace(/<\/h1>/i, '</h1>' + toc);
+  let html = md.renderer.render(tokens, md.options, env).replace(/^\s*<h1>[\s\S]*?<\/h1>\s*/, '');
+  html = html.replace(/<h[2-4][^>]*>[\s\S]*?<\/h[2-4]>/g, (h) => h.replace(/<\/?a\b[^>]*>/g, ''));
+  html = html.replace(/<!--fig(\d+)-->/g, (_, i) => figs[i])
+    .replace(/\[\[hinh:([\w-]+)\]\]/g, (_, id) => { if (!numbers[id]) throw new Error(`${c.rel}: tham chieu hinh khong co trong chuong: ${id}`); return `<a href="#${id}">${numbers[id]}</a>`; });
+  const parts = html.split(/(?=<h2 )/);
+  html = parts.map((p) => {
+    const m = p.match(/^<h2 [^>]*>([\s\S]*?)<\/h2>/);
+    if (!m) return p;
+    const kind = (SECTION.find(([re]) => re.test(m[1])) || [])[1];
+    if (kind === 'loi-giai') return `<section class="sec sec-loi-giai"><details><summary>${m[0]}</summary>${p.slice(m[0].length)}</details></section>`;
+    const lead = (p.slice(m[0].length).match(/^\s*<p>([\s\S]*?)<\/p>/) || ['', ''])[1].replace(/<[^>]+>/g, '');
+    const cap = kind === 'chuyen' && lead.length > 170 && /^\p{L}/u.test(lead) ? ' dropcap' : '';
+    return kind ? `<section class="sec sec-${kind}${cap}">${p}</section>` : p;
+  }).join('');
+  return { html, sections, figures: nfig };
 }
 
 // ---------- HTML ----------
-function sidebar(chapters, active) {
-  let h = `<details class="sidebar" open><summary>Mục lục sách</summary><nav aria-label="Mục lục sách"><div class="sidebar-title"><a href="index.html">${meta.title}</a></div><ul class="part-list">`;
-  let lastPart = null;
-  for (const c of chapters) {
-    if (c.part !== lastPart) {
-      if (lastPart) h += '</ul></li>';
-      h += `<li class="part"><div class="part-title">${PART_NAMES[c.part] || c.part}</div><ul class="chapter-list">`;
-      lastPart = c.part;
-    }
-    const label = c.num ? `${c.num}. ${c.title}` : c.title;
-    h += `<li><a class="chapter-link${c.href === active ? ' active' : ''}" href="${c.href}"${c.href === active ? ' aria-current="page"' : ''}>${label}</a></li>`;
-  }
-  h += `</ul></li><li class="part"><div class="part-title">Mã nguồn</div><ul class="chapter-list"><li><a class="chapter-link" href="${REPO}/tree/main/code">Code mẫu trên GitHub</a></li><li><a class="chapter-link" href="${PDF_URL}">Tải bản PDF</a></li></ul></li></ul></nav></details>`;
-  return h;
-}
+const words = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+const minutes = (html) => Math.max(1, Math.round(words(html) / 210));
+const shortTitle = (c) => (c.intro ? 'Mở phần' : c.title);
 
-function page({ title, body, chapters, href, prev, next }) {
+function sidebar(chapters, active) {
+  let h = `<aside class="sidebar" id="muc-luc"><nav aria-label="Mục lục sách"><a class="side-title" href="index.html">${meta.title}</a>`;
+  const groups = [];
+  for (const c of chapters) { if (!groups.length || groups.at(-1)[0] !== c.part) groups.push([c.part, []]); groups.at(-1)[1].push(c); }
+  for (const [part, list] of groups) {
+    const here = list.some((c) => c.href === active);
+    h += `<details class="side-part"${here || active === 'index.html' && part === '00-front-matter' ? ' open' : ''}><summary>${PART_NAMES[part] || part}</summary><ul>`;
+    for (const c of list) h += `<li><a${c.href === active ? ' class="active" aria-current="page"' : ''} href="${c.href}">${c.num ? `<span class="n">${c.num}</span>` : '<span class="n"></span>'}<span>${inlineTitle(shortTitle(c))}</span></a></li>`;
+    h += '</ul></details>';
+  }
+  return h + `<p class="side-links"><a href="${PDF_URL}">Tải bản PDF</a><a href="${REPO}/tree/main/code">Code mẫu trên GitHub</a></p></nav></aside>`;
+}
+const inlineTitle = (t) => md.renderInline(t);
+
+function shell({ title, desc, cls, chapters, href, main }) {
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} — ${meta.title}</title><link rel="stylesheet" href="style.css"><script src="reader.js" defer></script></head>
-<body><a class="skip-link" href="#noi-dung">Đến nội dung</a><div class="layout">${sidebar(chapters, href)}<main class="content" id="noi-dung" tabindex="-1"><article>
-${body}
-</article><div class="chapter-nav">${prev ? `<a class="nav-prev" href="${prev.href}">&larr; ${prev.title}</a>` : '<span></span>'}${next ? `<a class="nav-next" href="${next.href}">${next.title} &rarr;</a>` : '<span></span>'}</div></main></div></body></html>
+<title>${strip(title)}</title><meta name="description" content="${md.utils.escapeHtml(strip(desc || meta.description))}"><meta name="theme-color" content="#8c1526">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"><script>(function(r){var t,z;try{t=localStorage.getItem('rb-theme');z=localStorage.getItem('rb-size')}catch(e){}r.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');if(z)r.style.setProperty('--zoom',z)})(document.documentElement)</script><script src="reader.js" defer></script></head>
+<body class="${cls}"><a class="skip-link" href="#noi-dung">Đến nội dung</a>
+<header class="bar"><button class="bar-btn" type="button" data-act="menu" aria-controls="muc-luc" aria-expanded="false">Mục lục</button><a class="bar-title" href="index.html">${meta.title}</a><span class="bar-space"></span><button class="bar-btn" type="button" data-act="search">Tìm kiếm</button><button class="bar-btn" type="button" data-act="type" aria-expanded="false" aria-controls="tuy-chon">Cỡ chữ và màu</button><div class="type-panel" id="tuy-chon" hidden><div class="seg" role="group" aria-label="Cỡ chữ"><button type="button" data-zoom="-1">Nhỏ hơn</button><button type="button" data-zoom="1">Lớn hơn</button></div><div class="seg" role="group" aria-label="Màu nền"><button type="button" data-theme-set="light">Sáng</button><button type="button" data-theme-set="sepia">Giấy</button><button type="button" data-theme-set="dark">Tối</button></div></div><div class="progress" aria-hidden="true"><i></i></div></header>
+<div class="layout">${sidebar(chapters, href)}<main id="noi-dung" tabindex="-1">${main}</main></div>
+<dialog class="search" aria-label="Tìm trong sách"><form method="dialog"><input type="search" placeholder="Tìm trong sách, không cần gõ dấu" aria-label="Từ khóa" autocomplete="off"><button type="submit">Đóng</button></form><ol class="results"></ol></dialog></body></html>
 `;
+}
+
+function opener(c, mins) {
+  const label = c.num ? `Chương ${c.num}` : c.intro ? (PART_NAMES[c.part] || '').split(' — ')[0] : '';
+  const title = c.intro ? c.title.replace(/^Phần \d+\s*—\s*/, '') : c.title;
+  const seed = c.num || (c.intro ? 40 + Number(c.part.match(/\d+/)[0]) : 33);
+  return `<header class="opener${c.intro ? ' opener-part' : ''}">${rosette(seed)}<div class="opener-in">${label ? `<p class="opener-no">${label}</p>` : ''}<h1>${inlineTitle(title)}</h1>${c.fm.summary ? `<p class="opener-sum">${inlineTitle(c.fm.summary)}</p>` : ''}${mins ? `<p class="opener-meta">Đọc khoảng ${mins} phút${c.fm.code ? `, <a href="${REPO}/tree/main/${c.fm.code}">mở code của chương</a>` : ''}</p>` : ''}</div></header>`;
 }
 
 function buildHtml() {
   const chapters = loadChapters();
   fs.rmSync(DIST, { recursive: true, force: true });
-  fs.mkdirSync(DIST, { recursive: true });
+  fs.mkdirSync(path.join(DIST, 'fonts'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'templates', 'book.css'), path.join(DIST, 'style.css'));
   fs.copyFileSync(path.join(ROOT, 'templates', 'reader.js'), path.join(DIST, 'reader.js'));
+  const { css, files } = fontCss('fonts/');
+  fs.writeFileSync(path.join(DIST, 'fonts.css'), css);
+  for (const f of files) fs.copyFileSync(f, path.join(DIST, 'fonts', path.basename(f)));
   if (fs.existsSync(path.join(ROOT, 'assets'))) fs.cpSync(path.join(ROOT, 'assets'), path.join(DIST, 'assets'), { recursive: true });
+  const index = [];
+  let figures = 0;
+  const done = chapters.map((c) => { const r = renderChapter(c); figures += r.figures; c.mins = minutes(r.html); return r; });
   chapters.forEach((c, i) => {
-    const html = page({ title: c.title, body: renderChapterHtml(c), chapters, href: c.href, prev: chapters[i - 1], next: chapters[i + 1] });
-    fs.writeFileSync(path.join(DIST, c.href), html, 'utf8');
+    const { html, sections } = done[i], prev = chapters[i - 1], next = chapters[i + 1];
+    const toc = sections.filter((x) => x.level === 2).length > 1 ? `<nav class="page-toc" aria-label="Trong chương này"><p>Trong chương này</p><ul>${sections.filter((x) => x.level === 2 || /^\d+\./.test(x.label)).map((x) => `<li class="l${x.level}"><a href="#${x.id}">${md.utils.escapeHtml(x.label)}</a></li>`).join('')}</ul></nav>` : '';
+    const nav = `<nav class="turn" aria-label="Chuyển chương">${prev ? `<a class="turn-prev" rel="prev" href="${prev.href}"><span>Chương trước</span><strong>${inlineTitle(prev.title)}</strong></a>` : '<span></span>'}${next ? `<a class="turn-next" rel="next" href="${next.href}"><span>${next.intro ? 'Sang phần mới' : 'Đọc tiếp'}</span><strong>${inlineTitle(next.title)}</strong></a>` : '<span></span>'}</nav>`;
+    const main = `${opener(c, c.mins)}<div class="page"><article class="${c.intro ? 'prose intro' : 'prose'}">${html}</article>${toc}</div>${nav}`;
+    fs.writeFileSync(path.join(DIST, c.href), shell({ title: `${c.title} — ${meta.title}`, desc: c.fm.summary, cls: 'p-chapter', chapters, href: c.href, main }), 'utf8');
+    // chỉ mục tìm kiếm: cắt theo tiêu đề h2/h3
+    const plain = html.replace(/<svg[\s\S]*?<\/svg>|<figure class="code[\s\S]*?<\/figure>/g, ' ');
+    plain.split(/(?=<h[23] )/).forEach((seg) => {
+      const h = seg.match(/^<h[23] id="([^"]+)"[^>]*>([\s\S]*?)<\/h[23]>/);
+      const text = (h ? seg.slice(h[0].length) : seg).replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+      if (text) index.push([chapters.indexOf(c), h ? h[1] : '', h ? h[2].replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '', text]);
+    });
   });
-  const first = chapters[0];
-  const indexBody = `<h1>${meta.title}</h1><p class="subtitle">${meta.subtitle}. ${meta.description}</p><p><a class="start-link" href="${first.href}">Bắt đầu đọc &rarr;</a></p><p>Phiên bản sách: <b>${VERSION}</b> · <a href="${PDF_URL}">Tải PDF bản phát hành mới nhất</a></p><p>Mã nguồn: <a href="${REPO}">${REPO}</a></p>`;
-  fs.writeFileSync(path.join(DIST, 'index.html'), `<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${meta.title}</title><link rel="stylesheet" href="style.css"><script src="reader.js" defer></script></head>
-<body><a class="skip-link" href="#noi-dung">Đến nội dung</a><div class="layout">${sidebar(chapters, 'index.html')}<main class="content" id="noi-dung" tabindex="-1"><article>${indexBody}</article></main></div></body></html>
-`, 'utf8');
-  console.log(`HTML: ${chapters.length} trang -> dist/`);
+  fs.writeFileSync(path.join(DIST, 'search.json'), JSON.stringify({ c: chapters.map((c) => [c.href, (c.num ? `${c.num}. ` : '') + strip(c.title)]), s: index }));
+  fs.writeFileSync(path.join(DIST, 'index.html'), shell({ title: `${meta.title} — ${meta.subtitle}`, cls: 'p-home', chapters, href: 'index.html', main: home(chapters) }), 'utf8');
+  console.log(`HTML: ${chapters.length} trang, ${figures} hinh -> dist/`);
+}
+
+function cover() {
+  return `<div class="cover">${rosette(32, { curves: 13 })}<div class="cover-in"><p class="cover-title">${meta.title}</p><p class="cover-sub">${meta.subtitle}</p><p class="cover-author">${meta.author}</p></div></div>`;
+}
+
+function home(chapters) {
+  const first = chapters[0], total = chapters.reduce((a, c) => a + c.mins, 0);
+  let toc = '', last = null;
+  for (const c of chapters) {
+    if (c.part !== last) {
+      if (last) toc += '</ol></section>';
+      const intro = chapters.find((x) => x.part === c.part && x.intro);
+      toc += `<section class="home-part"><h2>${PART_NAMES[c.part] || c.part}</h2>${intro?.fm.summary ? `<p>${inlineTitle(intro.fm.summary)}</p>` : ''}<ol>`;
+      last = c.part;
+    }
+    if (c.intro) { toc += `<li class="is-intro"><a href="${c.href}"><span class="n"></span><span class="t">Mở phần: ${inlineTitle(c.title.replace(/^Phần \d+\s*—\s*/, ''))}</span></a></li>`; continue; }
+    toc += `<li><a href="${c.href}"><span class="n">${c.num || ''}</span><span class="t">${inlineTitle(c.title)}${c.fm.summary ? `<small>${inlineTitle(c.fm.summary)}</small>` : ''}</span><span class="m">${c.mins} phút</span></a></li>`;
+  }
+  toc += '</ol></section>';
+  return `<section class="hero">${cover()}<div class="hero-text"><h1>${meta.title}</h1><p class="lead">${meta.description}</p><p class="hero-act"><a class="btn" data-continue href="${first.href}">Bắt đầu đọc</a><a class="btn btn-line" href="${PDF_URL}">Tải bản PDF</a></p><p class="hero-note">${chapters.filter((c) => c.num).length} chương, khoảng ${Math.round(total / 60)} giờ đọc. Phiên bản ${VERSION}, viết cho Rust 1.100 và edition 2024.</p></div></section>${FIGURES['ban-do-sach'] ? `<div class="home-fig">${figureHtml('ban-do-sach', '')}</div>` : ''}<div class="home-toc">${toc}</div>`;
+}
+
+// Font đi kèm sách (OFL): Literata cho thân bài, Be Vietnam Pro cho tiêu đề, JetBrains Mono cho code.
+function fontCss(base) {
+  const nm = path.join(ROOT, 'node_modules'), files = [];
+  const src = [['@fontsource-variable/literata', ['index.css', 'wght-italic.css']], ['@fontsource/be-vietnam-pro', ['500.css', '600.css', '700.css']], ['@fontsource-variable/jetbrains-mono', ['index.css']]];
+  let css = '';
+  for (const [pkg, sheets] of src) for (const sh of sheets) {
+    for (const face of fs.readFileSync(path.join(nm, pkg, sh), 'utf8').match(/\/\*[^*]*\*\/\s*@font-face \{[\s\S]*?\}/g)) {
+      const file = face.match(/url\(\.\/files\/([^)]+\.woff2)\)/)[1];
+      if (!/-(latin|latin-ext|vietnamese)-/.test(file)) continue;
+      const full = path.join(nm, pkg, 'files', file);
+      if (!files.includes(full)) files.push(full);
+      const url = base || 'file:///' + path.dirname(full).replace(/\\/g, '/') + '/';
+      css += face.replace(/\/\*[^*]*\*\/\s*/, '').replace(/src:[\s\S]*?;/, `src: url(${url}${file}) format('woff2');`) + '\n';
+    }
+  }
+  return { css, files };
 }
 
 // ---------- PDF ----------
@@ -201,9 +350,14 @@ function findChrome() {
   return found;
 }
 
+// Trong PDF mọi chương nằm chung một trang HTML: id tiêu đề và liên kết nội bộ phải gắn tên chương; link sang chương khác trỏ vào phần tương ứng.
+function scopeIds(html, slug) {
+  return html.replace(/<(h[23]|figure)([^>]*) id="([^"]+)"/g, `<$1$2 id="${slug}--$3"`).replace(/<a href="#([^"]+)"/g, `<a href="#${slug}--$1"`).replace(/<a href="([\w-]+)\.html(?:#([^"]+))?"/g, (_, s, h) => `<a href="#${h ? `${s}--${h}` : `c-${s}`}"`).replace(/<details(?![^>]* open)/g, '<details open');
+}
+
 function buildPdf() {
   const chapters = loadChapters();
-  const css = fs.readFileSync(path.join(ROOT, 'templates', 'book.css'), 'utf8') +
+  const css = fontCss('').css + fs.readFileSync(path.join(ROOT, 'templates', 'book.css'), 'utf8') +
     '\n' + fs.readFileSync(path.join(ROOT, 'templates', 'print.css'), 'utf8');
   let toc = '<nav class="toc"><h1>Mục lục</h1>';
   let body = '';
@@ -211,23 +365,21 @@ function buildPdf() {
   for (const c of chapters) {
     if (c.part !== lastPart && (!c.front || c.intro)) {
       toc += `<div class="toc-part">${PART_NAMES[c.part] || c.part}</div>`;
-      body += `<section class="part-page"><h1>${PART_NAMES[c.part] || c.part}</h1></section>`;
     }
     lastPart = c.part;
     const id = `c-${c.slug}`;
     toc += `<div class="toc-item"><a href="#${id}">${c.num ? c.num + '. ' : ''}${c.title}</a></div>`;
-    body += `<section class="chapter" id="${id}">${render(c)}</section>`;
+    body += `<section class="chapter" id="${id}">${opener(c)}<article class="prose${c.intro ? ' intro' : ''}">${scopeIds(renderChapter(c).html, c.slug)}</article></section>`;
   }
   toc += '</nav>';
-  const cover = `<section class="cover"><h1>${meta.title}</h1><p class="cover-sub">${meta.subtitle}</p><p class="cover-author">${meta.author}</p><p class="cover-version">Phiên bản ${VERSION}</p></section>`;
-  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${BOOK_TITLE}</title><style>${css}</style></head><body>${cover}${toc}${body}</body></html>`;
+  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${BOOK_TITLE}</title><style>${css}</style></head><body class="print">${cover()}<p class="cover-version">Phiên bản ${VERSION}</p>${toc}${body}</body></html>`;
   fs.mkdirSync(path.join(FORMATS, '_tmp'), { recursive: true });
   const htmlFile = path.join(FORMATS, '_tmp', 'book-print.html');
   fs.writeFileSync(htmlFile, html, 'utf8');
   const pdf = path.join(FORMATS, 'lap-trinh-rust.pdf');
   execFileSync(findChrome(), [
     '--headless=new', '--disable-gpu', '--no-pdf-header-footer',
-    `--print-to-pdf=${pdf}`, '--virtual-time-budget=10000',
+    `--print-to-pdf=${pdf}`, '--virtual-time-budget=20000', '--allow-file-access-from-files',
     'file:///' + htmlFile.replace(/\\/g, '/'),
   ], { stdio: 'ignore' });
   console.log(`PDF: ${path.relative(ROOT, pdf)} (${(fs.statSync(pdf).size / 1024).toFixed(0)} KB)`);
@@ -237,9 +389,10 @@ function buildPdf() {
 function check() {
   const chapters = loadChapters();
   const errors = [];
+  const used = new Set(['ban-do-sach']);
   let prev = 0;
   for (const c of chapters) {
-    if (c.front) continue;
+    if (c.front) { for (const m of c.body.matchAll(/\{\{fig:([\w-]+)\}\}/g)) used.add(m[1]); continue; }
     if (!c.num) errors.push(`${c.rel}: thieu 'chapter:' trong front-matter`);
     else if (c.num !== prev + 1) errors.push(`${c.rel}: so chuong ${c.num} khong lien tuc (truoc do ${prev})`);
     if (c.num) prev = c.num;
@@ -247,8 +400,10 @@ function check() {
     for (const m of c.body.matchAll(/\{\{(code|bin):([^}]+)\}\}/g)) {
       if (!fs.existsSync(codePath(m[1], m[2]))) errors.push(`${c.rel}: thieu ${path.relative(ROOT, codePath(m[1], m[2]))}`);
     }
+    for (const m of c.body.matchAll(/\{\{fig:([\w-]+)\}\}/g)) { if (!FIGURES[m[1]]) errors.push(`${c.rel}: thieu hinh ${m[1]}`); else used.add(m[1]); }
     if (/^[ \t]*```\s*$/m.test(c.body.replace(/```[^\n]+\n[\s\S]*?\n[ \t]*```[ \t]*(?=\n|$)/g, ''))) errors.push(`${c.rel}: co code fence khong khai bao ngon ngu`);
   }
+  for (const id of Object.keys(FIGURES)) if (!used.has(id)) errors.push(`figures: hinh ${id} khong duoc dung`);
   if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
   console.log(`Check OK: ${chapters.length} file.`);
 }

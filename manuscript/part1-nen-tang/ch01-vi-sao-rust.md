@@ -3,6 +3,7 @@ chapter: 1
 title: "Rust là gì và vì sao cả ngành đang chuyển dịch"
 part: 1
 code: code/chapter-01
+summary: "Sáu mươi năm đánh đổi giữa tốc độ và an toàn, một chiếc thang máy hỏng, và lý do AI khiến làn sóng chuyển sang Rust tăng tốc."
 ---
 
 # Chương 1. Rust là gì và vì sao cả ngành đang chuyển dịch
@@ -48,6 +49,8 @@ Năm 2009, Tony Hoare — người phát minh ra tham chiếu `null` năm 1965 �
 
 Đến cuối những năm 2000, thế giới lập trình được chia làm hai: **ngôn ngữ nhanh nhưng nguy hiểm** (C, C++) cho hệ điều hành, trình duyệt, cơ sở dữ liệu, firmware; và **ngôn ngữ an toàn nhưng cần runtime** (Java, Go, Python, JavaScript, C#) cho mọi thứ còn lại. Ai cũng ngầm hiểu: muốn có cả hai là điều không thể.
 
+{{fig:ch01-can-bang}}
+
 ### 2. Một chiếc thang máy hỏng và một ngôn ngữ ra đời
 
 Năm 2006, Graydon Hoare, một lập trình viên 29 tuổi làm việc tại Mozilla, về đến căn hộ ở Vancouver và phát hiện thang máy của tòa nhà lại hỏng — lần thứ không biết bao nhiêu. Anh phải leo bộ hai mươi mốt tầng. Vừa leo, anh vừa bực bội nghĩ: phần mềm điều khiển thang máy gần như chắc chắn viết bằng C hoặc C++, và gần như chắc chắn lỗi là một lỗi bộ nhớ. *Chúng ta, những người làm máy tính, thậm chí không làm nổi một chiếc thang máy chạy ổn định mà không bị sập.* Câu chuyện này được chính Hoare kể lại trong bài phỏng vấn của MIT Technology Review năm 2023.
@@ -64,6 +67,8 @@ Ngày **15/5/2015**, Rust 1.0 được phát hành với một lời cam kết q
 
 Năm 2021, Mozilla chuyển giao Rust cho **Rust Foundation**, một tổ chức phi lợi nhuận độc lập với các thành viên sáng lập gồm AWS, Google, Huawei, Microsoft và Mozilla. Rust không còn là ngôn ngữ của riêng một công ty nào.
 
+{{fig:ch01-lich-su}}
+
 ### 3. Từ "ngôn ngữ được yêu thích" đến "ngôn ngữ được khuyến nghị"
 
 Từ năm 2016, Rust liên tục đứng đầu hạng mục "ngôn ngữ được yêu thích/ngưỡng mộ nhất" trong khảo sát lập trình viên thường niên của Stack Overflow. Nhưng được yêu thích khác với được dùng trong production. Bước ngoặt thật sự đến khi những tổ chức lớn bắt đầu công bố kết quả:
@@ -76,6 +81,12 @@ Từ năm 2016, Rust liên tục đứng đầu hạng mục "ngôn ngữ đư�
 
 Con số của Google đặc biệt đáng chú ý vì nó trả lời nỗi sợ lớn nhất của mọi CTO: *"chúng tôi có hàng triệu dòng code cũ, không thể viết lại hết."* Bạn không cần viết lại hết. Lỗ hổng tập trung trong code mới và code mới sửa; chỉ cần chặn dòng chảy đó, tỉ lệ lỗi giảm rất nhanh.
 
+{{fig:ch01-android}}
+
+:::hoi Nếu code cũ vẫn còn lỗi, vì sao chỉ viết code mới bằng Rust lại đủ?
+Vì lỗ hổng có "tuổi thọ". Code càng cũ thì càng được chạy nhiều, fuzz nhiều, vá nhiều, nên lỗi còn sót lại thưa dần. Phần lớn lỗ hổng mới nằm trong những dòng vừa được viết hoặc vừa được sửa. Khi nguồn sinh lỗi ấy chuyển sang ngôn ngữ an toàn, lượng lỗi cũ giảm dần tự nhiên mà gần như không có lỗi mới bù vào. Google gọi đây là lý do ưu tiên *code mới* hơn là viết lại hàng loạt.
+:::
+
 ### 4. Yếu tố mới: AI viết code
 
 Đến đây, Vy chen vào buổi họp với câu hỏi mà chính cô cũng chưa chắc câu trả lời:
@@ -87,6 +98,8 @@ Con số của Google đặc biệt đáng chú ý vì nó trả lời nỗi s�
 Khi AI viết phần lớn code, **điểm nghẽn không còn là việc gõ code, mà là việc kiểm chứng code đúng**. Một mô hình AI có thể sinh ra một nghìn dòng C trông rất hợp lý trong vài giây. Nhưng mô hình AI mắc đúng những lỗi mà con người mắc: quên giải phóng bộ nhớ ở một nhánh lỗi, dùng con trỏ sau khi vector bị cấp phát lại, truy cập biến dùng chung từ hai luồng mà không khóa. Với C, những dòng code ấy biên dịch êm ru. Người review phải tự tìm ra lỗi — và con người rất kém trong việc tìm lỗi bộ nhớ bằng mắt, nhất là trong code mình không tự viết.
 
 Với Rust, phần lớn những lỗi đó **không biên dịch được**. Trình biên dịch trả về thông báo có mã lỗi, có vị trí chính xác, thường có cả gợi ý sửa. Thông báo đó lại chính là đầu vào hoàn hảo cho AI: agent đọc lỗi, sửa, biên dịch lại, lặp đến khi qua. Vòng lặp *AI sinh code → trình biên dịch Rust kiểm chứng → AI sửa* tự động loại bỏ cả một lớp lỗi trước khi con người phải nhìn vào. Con người được giải phóng để review những gì thật sự cần con người: logic nghiệp vụ, thiết kế, hiệu năng.
+
+{{fig:ch01-vong-ai}}
 
 Có thêm hai lý do khiến AI và Rust hợp nhau:
 
@@ -142,6 +155,10 @@ Mười mấy dòng code này đã chứa vài nét đặc trưng của Rust:
 - `let` tạo biến **bất biến**. Muốn thay đổi giá trị, bạn phải nói rõ bằng `let mut`. Mặc định là an toàn; ngoại lệ phải được viết ra để người đọc nhìn thấy.
 - `1..=10` là dãy số từ 1 đến 10, bao gồm cả 10. `iter().enumerate()` trả về từng cặp (chỉ số, phần tử). Đây là iterator — chủ đề của chương 11 — và chúng được biên dịch thành vòng lặp nhanh như C.
 
+:::meo Chạy thử mà không cần cài gì
+Trang <https://play.rust-lang.org> biên dịch và chạy Rust ngay trong trình duyệt. Dán ví dụ vào, sửa một dòng, bấm Run. Rất tiện khi bạn đang đọc sách trên điện thoại hoặc muốn gửi một đoạn code nhỏ cho đồng nghiệp.
+:::
+
 ### 8. Trình biên dịch như một người review code
 
 Bây giờ là ví dụ quan trọng nhất của chương: chính loại lỗi đã làm sập hệ thống của Minh, nhưng trong Rust.
@@ -168,6 +185,12 @@ Hãy đọc thông báo lỗi chậm rãi, vì bạn sẽ gặp nó rất nhiề
 
 Trong C++, đoạn code tương đương — lấy `const std::string&` trỏ vào phần tử của một `std::vector`, rồi để vector bị hủy — biên dịch bình thường. Chương trình tạo ra một **con trỏ treo** (*dangling pointer*): nó có thể in đúng, có thể in ra rác, có thể làm sập chương trình, tùy vào việc vùng nhớ cũ đã bị ai đó dùng lại hay chưa. Tệ nhất là trường hợp đầu tiên: chương trình chạy đúng trên máy bạn, qua mọi bài test, rồi sập trên production vào một đêm thứ Bảy. Đó chính xác là loại lỗi mà chị Lan nói "ngôn ngữ cho phép xảy ra".
 
+{{fig:ch01-con-tro-treo}}
+
+:::can-than Biên dịch được chưa chắc là đúng
+Ở ngôn ngữ nào câu này cũng đúng, kể cả Rust. Khác biệt nằm ở *loại* lỗi còn sót lại. Với Rust an toàn, thứ còn lại là lỗi bạn có thể tìm bằng test và đọc code: tính sai thuế, quên một điều kiện. Không còn loại lỗi lúc hiện lúc ẩn tùy theo bộ nhớ hôm đó được xếp thế nào.
+:::
+
 Mỗi lỗi biên dịch của Rust có một mã số. Chạy `rustc --explain E0505` để đọc giải thích đầy đủ, kèm ví dụ và cách sửa. Hãy tập thói quen đó ngay từ bây giờ.
 
 ## Góc chuyên sâu: "an toàn" nghĩa chính xác là gì?
@@ -181,6 +204,8 @@ Rust **không** đảm bảo:
 - **Không panic.** Truy cập `v[100]` khi vector chỉ có ba phần tử sẽ làm chương trình *panic* — dừng lại có kiểm soát với thông báo rõ ràng. Đó là một lỗi, nhưng là lỗi an toàn: không có dữ liệu nào bị đọc sai, không có kẻ tấn công nào lợi dụng được. So sánh với C, nơi `v[100]` đọc một giá trị rác và chương trình tiếp tục chạy như không có gì.
 - **Không rò rỉ bộ nhớ.** Rò rỉ là "an toàn" theo định nghĩa của Rust — nó lãng phí nhưng không gây UB. Thực tế rò rỉ hiếm khi xảy ra vô tình, nhưng bạn có thể cố tình gây ra (chương 14).
 - **Không deadlock, không lỗi logic.** Rust không biết bạn muốn tính thuế 10% hay 8%.
+
+{{fig:ch01-ranh-gioi}}
 
 Bên trong thư viện chuẩn của Rust có rất nhiều `unsafe` — ví dụ, `Vec` phải tự thao tác con trỏ thô để quản lý vùng nhớ của nó. Ý tưởng của Rust không phải là cấm hoàn toàn những thao tác nguy hiểm, mà là **gói chúng trong một API an toàn đã được kiểm chứng kỹ**, để phần lớn code còn lại không cần đụng tới. Khi có lỗi bộ nhớ, bạn chỉ cần tìm trong những khối `unsafe` — thường là vài phần trăm codebase — thay vì toàn bộ. Chương 19 đi sâu vào chủ đề này.
 
@@ -198,6 +223,20 @@ Bên trong thư viện chuẩn của Rust có rất nhiều `unsafe` — ví d�
 3. Viết lại `an_toan_bo_nho.rs` bằng C++ (`std::vector<std::string>`), biên dịch với `-fsanitize=address` và chạy. So sánh: lỗi được phát hiện lúc nào, và nếu không bật sanitizer thì sao?
 4. Liệt kê ba phần mềm bạn dùng hằng ngày. Đoán xem chúng viết bằng ngôn ngữ gì, và nếu viết lại bằng Rust thì được gì, mất gì.
 5. Nhờ một trợ lý AI viết một hàm C đảo ngược chuỗi tại chỗ, rồi một hàm Rust làm điều tương tự. Đọc kỹ cả hai: bản nào bạn tự tin hơn khi đưa vào production, và vì sao?
+
+## Lời giải tham khảo
+
+Bài 1 có thể viết bằng vòng lặp hoặc bằng iterator. Hai cách cho cùng kết quả; chương 11 giải thích vì sao cách thứ hai không chậm hơn.
+
+{{bin:chapter-01/loi_giai_ch01}}
+
+{{out:chapter-01/loi_giai_ch01}}
+
+**Bài 2.** Trong C++, `drop` tương ứng với lúc vector bị hủy. Tham chiếu vẫn giữ địa chỉ cũ, còn bộ cấp phát có thể đã giao vùng đó cho người khác. Đọc qua tham chiếu là đọc dữ liệu của người lạ, và ghi qua nó là phá dữ liệu của người lạ. Rust từ chối vì phép mượn còn được dùng sau khi chủ đã giao giá trị cho `drop`.
+
+**Bài 3.** AddressSanitizer báo `heap-use-after-free` *khi dòng lỗi thật sự chạy*. Nếu bài test không đi qua dòng đó, nó im lặng. Trình biên dịch Rust thì báo mà không cần chạy dòng nào.
+
+**Bài 4 và 5** không có đáp án duy nhất. Với bài 5, hãy kiểm tra ba điểm ở bản C: chuỗi rỗng (`strlen(s) - 1` bị quay vòng), chuỗi tiếng Việt (đảo từng byte làm hỏng UTF-8), và người gọi truyền vào chuỗi hằng `"abc"` nằm ở vùng chỉ đọc.
 
 ## Tóm tắt
 

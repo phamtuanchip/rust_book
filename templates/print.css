@@ -1,14 +1,31 @@
-/* Chi dung cho PDF: ghi de mau sang, cat trang, so trang */
-@page { size: A4; margin: 22mm 18mm 22mm 18mm; @bottom-center { content: counter(page); font-size: 9pt; color: #666; } }
-@page :first { @bottom-center { content: none; } }
-:root { --fg:#111; --muted:#555; --bg:#fff; --side:#fff; --accent:#0b5cad; --code-bg:#f6f8fa; --border:#ccc; }
-body { font-size: 10.5pt; line-height: 1.55; }
-.cover { height: 240mm; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; page-break-after: always; }
-.cover h1 { font-size: 30pt; margin:0 0 8mm; } .cover-sub { font-size: 16pt; color:#444; } .cover-author { margin-top: 30mm; font-size: 13pt; }
-.toc { page-break-after: always; } .toc-part { margin-top: 5mm; font-weight:700; } .toc-item { margin-left: 4mm; } .toc a { color: var(--fg); text-decoration:none; }
-.part-page { page-break-before: always; page-break-after: always; height: 200mm; display:flex; align-items:center; justify-content:center; }
-.part-page h1 { font-size: 24pt; }
-.chapter { page-break-before: always; }
-.chapter > h1 { margin-top: 0; }
-h2, h3 { page-break-after: avoid; } pre, table, blockquote { page-break-inside: avoid; }
-pre.hljs { font-size: 8.5pt; white-space: pre-wrap; word-break: break-word; overflow: visible; }
+/* Riêng cho PDF: khổ A4, số trang, bìa tràn lề, không gấp code */
+@page { size:A4; margin:20mm 19mm 22mm; @bottom-center { content:counter(page); font:9pt 'Be Vietnam Pro',sans-serif; color:#59626f; } }
+@page :first { margin:0; @bottom-center { content:none; } }
+html { font-size:10.2pt; }
+body.print { font-size:10.4pt; line-height:1.62; background:#fff; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+.print > .cover { width:210mm; height:296mm; aspect-ratio:auto; border-radius:0; box-shadow:none; page-break-after:always; }
+.print .cover-title { font-size:46pt; } .print .cover-sub { font-size:15pt; } .print .cover-author { font-size:16pt; }
+.cover-version { font:500 10pt/1.5 var(--sans); color:var(--muc-nhat); }
+.toc { page-break-after:always; font-family:var(--sans); font-size:10pt; line-height:1.5; }
+.toc h1 { font-size:22pt; }
+.toc-part { margin-top:4mm; font-weight:700; color:var(--son); break-after:avoid; }
+.toc-item { margin:.8mm 0 .8mm 4mm; }
+.toc a { color:var(--muc); text-decoration:none; }
+.chapter { page-break-before:always; }
+.opener { border-radius:3mm; margin-bottom:9mm; }
+.opener-in { padding:15mm 10mm 12mm; max-width:none; margin:0; } .opener-in > * { max-width:120mm; }
+.opener h1 { font-size:24pt; } .opener .rosette { width:105mm; right:-30mm; }
+.opener-part .opener-in { padding:45mm 10mm 40mm; }
+.prose h2, .prose h3, .prose h4 { break-after:avoid; }
+.prose p { orphans:3; widows:3; }
+.figure, .note, .step, tr, .sec-tom-tat { break-inside:avoid; }
+.figure.stepped { break-inside:auto; }
+.figure, .sec-chuyen { margin-left:0; margin-right:0; }
+.sec-chuyen, .code { box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.code, .table-wrap, .figure .canvas, .figure .step { overflow:visible; }
+.code pre { white-space:pre-wrap; overflow-wrap:anywhere; overflow:visible; font-size:9.6pt; line-height:1.5; }
+.code figcaption { break-after:avoid; min-height:0; padding:1.2mm 3mm; }
+.code[data-lines="1"], .code[data-lines="2"], .code[data-lines="3"], .code[data-lines="4"], .code[data-lines="5"], .code[data-lines="6"], .code[data-lines="7"], .code[data-lines="8"], .code[data-lines="9"], .code[data-lines="10"] { break-inside:avoid; }
+table { font-size:8.8pt; }
+svg.fig { max-height:200mm; }
+details > summary { list-style:none; }

@@ -3,6 +3,7 @@ chapter: 5
 title: "Borrowing, tham chiếu và slice"
 part: 1
 code: code/chapter-05
+summary: "Nhiều người đọc hoặc một người ghi, không bao giờ cả hai. Quy tắc của mọi thư viện cũng là quy tắc chặn data race."
 ---
 
 # Chương 5. Borrowing, tham chiếu và slice
@@ -33,6 +34,8 @@ for (int& x : v) {
 
 Đoạn code này biên dịch bình thường. Khi vector đầy, `push_back` cấp phát một vùng nhớ lớn hơn, chép dữ liệu sang, và giải phóng vùng cũ. Iterator của vòng lặp vẫn trỏ vào vùng cũ. Lỗi này có tên gọi riêng — *iterator invalidation* — và nó đã làm sập không biết bao nhiêu chương trình.
 
+{{fig:ch05-iterator-hong}}
+
 Trong Go, một phiên bản khác của cùng vấn đề xuất hiện khi hai goroutine cùng đọc và ghi một `map`: runtime phát hiện và làm sập chương trình với lỗi `concurrent map read and map write` — nếu may mắn phát hiện được. Minh đã thấy dòng lỗi đó trong log dịch vụ trạng thái giao dịch nhiều hơn một lần.
 
 Vấn đề cốt lõi của cả hai trường hợp là một: **vừa có người đọc, vừa có người ghi, cùng một lúc**. Rust cấm đúng tình huống đó — ngay lúc biên dịch.
@@ -59,6 +62,8 @@ Khác với con trỏ trong C, tham chiếu trong Rust **luôn hợp lệ**. Kh�
 
 nhưng không bao giờ cả hai cùng lúc. Và mọi tham chiếu không được sống lâu hơn giá trị gốc.
 
+{{fig:ch05-quy-tac}}
+
 Cách gọi chính thức của hai loại tham chiếu này thực ra giúp hiểu rõ hơn: `&T` là **tham chiếu chia sẻ** (*shared reference*), `&mut T` là **tham chiếu độc quyền** (*exclusive reference*). Khả năng ghi chỉ là *hệ quả* của tính độc quyền: vì chắc chắn không có ai khác đang nhìn vào dữ liệu, việc ghi là an toàn. Nhiều lập trình viên Rust có kinh nghiệm nói rằng khi họ chuyển từ cách nghĩ "chỉ đọc / ghi được" sang "chia sẻ / độc quyền", mọi thứ bỗng trở nên rõ ràng.
 
 {{bin:chapter-05/borrowing}}
@@ -70,6 +75,8 @@ Hãy đi qua từng đoạn.
 **Nhiều người đọc cùng lúc.** `r1` và `r2` đều là tham chiếu chia sẻ tới `cau`, và chúng cùng tồn tại — hoàn toàn hợp lệ. Hàm `do_dai` nhận `&str`, đếm số ký tự, và không thay đổi gì.
 
 **Phạm vi mượn kết thúc ở lần dùng cuối.** Sau dòng `println!`, `r1` và `r2` không còn được dùng nữa. Trình biên dịch hiểu rằng phạm vi mượn của chúng đã kết thúc *ở đó*, không phải ở cuối khối `{}`. Tính năng này có tên NLL (*non-lexical lifetimes*), có từ edition 2018, và nó làm cho Rust dễ chịu hơn rất nhiều so với những phiên bản đầu. Nhờ NLL, dòng `let w = &mut cau;` ngay sau đó hợp lệ: không còn ai đang đọc `cau`, nên có thể cho mượn độc quyền.
+
+{{fig:ch05-nll}}
 
 **Một người ghi.** `w` là tham chiếu độc quyền. Trong lúc `w` còn được dùng, nếu bạn cố tạo thêm một tham chiếu chia sẻ `&cau` rồi dùng nó, trình biên dịch sẽ báo lỗi `E0502`. Sau lần dùng cuối của `w`, `cau` lại tự do và có thể in ra bình thường.
 
@@ -88,6 +95,14 @@ error[E0502]: cannot borrow `so` as mutable because it is also borrowed as immut
 
 Vòng lặp đang mượn `so` để đọc; `push` cần mượn `so` để ghi. Hai việc đó không thể xảy ra cùng lúc. Cách viết đúng là chia làm hai bước: trước tiên mượn để đọc và tính ra những phần tử cần thêm (`so.iter().map(...).collect()`); sau khi việc đọc kết thúc, mới mượn để ghi (`so.extend(them)`). Code dài hơn một dòng, nhưng không có cách nào nó làm sập chương trình.
 
+Khi gặp `E0502`, bạn có ba lối ra quen thuộc. Hãy thử theo thứ tự này:
+
+1. **Đọc xong rồi hãy ghi.** Tính kết quả vào một biến mới, để phép mượn đọc kết thúc, rồi mới ghi. Đây là cách trong ví dụ.
+2. **Lấy thứ bạn cần ra khỏi tham chiếu.** Nếu chỉ cần một con số, hãy chép nó: `let dau = so[0];` thay vì `let dau = &so[0];`. Không còn tham chiếu thì không còn xung đột.
+3. **Giữ chỉ số thay cho tham chiếu.** `let i = tim_vi_tri(&so);` trả về `usize`, không mượn gì cả. Sau đó `so[i] = 0;` hợp lệ.
+
+`.clone()` cả cấu trúc chỉ để né lỗi là lối ra cuối cùng, không phải đầu tiên.
+
 Lúc đầu, bạn sẽ thấy quy tắc này hạn chế. Theo thời gian, bạn sẽ nhận ra nó buộc code của bạn có cấu trúc rõ ràng hơn: tách bạch "giai đoạn đọc" và "giai đoạn ghi". Đó cũng là cấu trúc giúp code dễ hiểu, dễ kiểm thử và dễ chạy song song.
 
 ### 3. Slice: cửa sổ nhìn vào dữ liệu
@@ -99,6 +114,8 @@ Lúc đầu, bạn sẽ thấy quy tắc này hạn chế. Theo thời gian, b�
 Một **slice** là một tham chiếu tới một đoạn *liên tục* của một dãy dữ liệu — mảng, `Vec`, hay `String`. Về mặt máy, slice là một "con trỏ béo" (*fat pointer*): con trỏ tới phần tử đầu tiên cộng với độ dài, tổng cộng 16 byte trên máy 64 bit. Tạo một slice không sao chép bất kỳ dữ liệu nào.
 
 `&[T]` là slice của một dãy phần tử kiểu `T`. `&str` là slice của một chuỗi UTF-8. Một chuỗi literal như `"abc"` có kiểu `&'static str` — một slice trỏ vào vùng dữ liệu nằm sẵn trong file thực thi, sống suốt chương trình.
+
+{{fig:ch05-slice}}
 
 **Hàm nên nhận slice.** Hãy so sánh hai chữ ký:
 
@@ -129,6 +146,12 @@ let b = &s[0..3];   // panic: byte index 3 is not a char boundary; it is inside 
 
 Chữ "ệ" chiếm 3 byte trong UTF-8. Cắt ở byte thứ 3 là cắt ngang chữ đó. Rust chọn panic thay vì trả về một chuỗi UTF-8 không hợp lệ — vì một khi chuỗi không hợp lệ lọt vào hệ thống, nó có thể gây lỗi ở bất kỳ đâu sau đó.
 
+{{fig:ch05-utf8}}
+
+:::thuc-te Lỗi cắt tên khách hàng
+Một lỗi rất hay gặp ở hệ thống Việt Nam: màn hình chỉ hiển thị 20 ký tự, và ai đó viết `&ten[..20]`. Mọi thứ ổn với "Nguyen Van A" trong dữ liệu thử, rồi panic với khách hàng thật tên có dấu. Cách viết an toàn là `ten.chars().take(20).collect::<String>()`, hoặc cắt tới một ranh giới hợp lệ bằng `char_indices().nth(20)`.
+:::
+
 Với `str`, `char_indices()` cho vị trí byte và giá trị Unicode scalar (`char`); `s.get(..3)` trả `None` thay vì panic nếu byte 3 không nằm ở ranh giới hợp lệ. `split_whitespace()` và `split(',')` trả về các đoạn chuỗi, không phải chỉ số. Một chữ nhìn thấy có thể gồm nhiều `char`: “ệ” có thể được biểu diễn bằng một scalar hoặc bằng `e` kèm hai dấu kết hợp. Nếu cần đếm ký tự theo cách người dùng nhìn thấy, hãy tách theo cụm tự vị (*grapheme cluster*), chẳng hạn bằng `unicode-segmentation`; nếu cần so sánh các dạng tương đương, cân nhắc chuẩn hóa Unicode.
 
 ## Góc chuyên sâu: vì sao quy tắc mượn giúp Rust nhanh hơn C
@@ -156,6 +179,17 @@ An toàn và tốc độ, ở đây, là cùng một tính chất nhìn từ hai
 3. Dùng `array_windows::<2>()` viết hàm kiểm tra một slice có tăng dần không.
 4. Viết `fn tu_dai_nhat(s: &str) -> &str` trả về một slice của chính chuỗi đầu vào, không cấp phát chuỗi mới.
 5. Thử viết lại đoạn C++ iterator invalidation ở đầu chương bằng Rust theo đúng cách viết C++. Đọc thông báo lỗi và sửa theo hai cách khác nhau.
+
+## Lời giải tham khảo
+
+{{bin:chapter-05/loi_giai_ch05}}
+
+{{out:chapter-05/loi_giai_ch05}}
+
+- **Bài 1.** Danh sách nguyên âm dài nhưng rõ ràng. Nó giả định chuỗi ở dạng dựng sẵn (NFC), nơi "ệ" là một `char`. Với dữ liệu từ macOS hoặc từ nguồn lạ, hãy chuẩn hóa trước.
+- **Bài 2.** `split_first_mut` trả về hai tham chiếu độc quyền không chồng nhau. Đó là lý do trình biên dịch chấp nhận hai `&mut` vào cùng một mảng.
+- **Bài 4.** Kiểu trả về `&str` nói rằng kết quả trỏ *vào chính chuỗi đầu vào*. Chương 10 sẽ đặt tên cho mối liên hệ đó.
+- **Bài 5.** Cách một: gom vào vector mới rồi `extend`. Cách hai: chốt độ dài ban đầu, `for i in 0..v.len() { let x = v[i]; v.push(x * 10); }`. Cách hai hợp lệ vì `0..v.len()` được tính một lần, và `v[i]` là `i32` được chép ra nên không còn mượn gì khi `push` chạy.
 
 ## Tóm tắt
 

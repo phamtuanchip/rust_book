@@ -1,0 +1,12 @@
+Xanh 30s  Vang 3s  Do 33s  
+them Lan  -> Ok(Them { ten: "Lan" })
+xoa 7     -> Ok(Xoa(7))
+xoa bay   -> Err("'bay' khong phai la so")
+liet-ke   -> Ok(LietKe)
+thoat     -> Ok(Thoat)
+nhay mua  -> Err("khong hieu lenh: 'nhay mua'")
+Some(("db.noi-bo", 5432)) None
+Ok(HoanTien { so_tien_goc: 500, so_tien_hoan: 200 })
+Err("hoan 900 vuot qua so goc 500")
+Err("khong the hoan tien tu KhoiTao { so_tien: 500 }")
+8 byte va 4 byte

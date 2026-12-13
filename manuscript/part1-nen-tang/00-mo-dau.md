@@ -1,6 +1,7 @@
 ---
 title: "Phần 1 — Nền tảng: đêm hệ thống sập"
 intro: true
+summary: "Một đêm thứ Bảy, hai byte thừa, và cuộc họp khiến cả nhóm phải nghĩ lại về ngôn ngữ họ đang dùng."
 ---
 
 # Phần 1 — Nền tảng: đêm hệ thống sập

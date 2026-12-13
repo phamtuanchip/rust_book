@@ -3,6 +3,7 @@ chapter: 3
 title: "Biến, kiểu dữ liệu, hàm và luồng điều khiển"
 part: 1
 code: code/chapter-03
+summary: "Không chuyển kiểu ngầm, không tràn số âm thầm. Những lựa chọn nhỏ từng làm nổ một tên lửa và làm lệch một báo cáo đối soát."
 ---
 
 # Chương 3. Biến, kiểu dữ liệu, hàm và luồng điều khiển
@@ -56,6 +57,10 @@ let dau_vao: u32 = dau_vao.parse()?;      // u32 — đổi cả kiểu
 
 Mỗi dòng tạo ra một biến **mới**, che biến cũ. Điều này khác hẳn `mut`: biến mới có thể có kiểu khác, và mỗi biến vẫn bất biến. Shadowing rất tự nhiên khi bạn biến đổi dữ liệu qua nhiều bước, mà không phải đặt những cái tên gượng ép như `dau_vao_str`, `dau_vao_trimmed`, `dau_vao_so`.
 
+:::hoi Shadowing khác `mut` ở điểm nào, nếu cả hai đều "đổi giá trị"?
+Với `mut`, có *một* ô nhớ và nội dung của nó bị thay. Kiểu không đổi được, và mọi tham chiếu tới ô đó đều liên quan. Với shadowing, có *hai* biến. Biến cũ vẫn còn nguyên, chỉ là tên của nó bị che. Vì thế trong ví dụ, biến thứ hai (`&str`) vẫn đang trỏ vào chuỗi của biến thứ nhất, và điều đó hoàn toàn hợp lệ.
+:::
+
 ### 2. Kiểu vô hướng: mọi thứ đều có kích thước rõ ràng
 
 | Loại | Kiểu |
@@ -73,6 +78,15 @@ Hai kiểu đặc biệt là `isize` và `usize`, có kích thước bằng con 
 Khi bạn không ghi kiểu, số nguyên mặc định là `i32` và số thực mặc định là `f64`. Bạn có thể viết số theo nhiều cách: `1_000_000` (dấu gạch dưới chỉ để dễ đọc), `0xff` (thập lục phân), `0b1010` (nhị phân), `0o777` (bát phân), `b'A'` (giá trị byte của ký tự A), hoặc gắn kiểu ngay vào số như `250u8`, `2.5e-3_f64`.
 
 Kiểu `char` của Rust đáng để ý. Nó không phải một byte như `char` trong C, mà là một **giá trị Unicode**, chiếm 4 byte. `'A'`, `'Ạ'`, `'中'` và `'🦀'` đều là `char` hợp lệ. Điều này quan trọng với tiếng Việt: chữ "Ạ" là một `char`, nhưng chiếm 3 byte khi lưu trong chuỗi UTF-8. Chương 8 sẽ quay lại chuyện này.
+
+Giới hạn của các kiểu nguyên đáng để thuộc lòng vài con số, vì chúng xuất hiện trong mọi sự cố tràn số:
+
+| Kiểu | Lớn nhất | Tính bằng đồng thì là |
+|---|---|---|
+| `i16` | 32 767 | chưa đủ một tô phở ở quán gần công ty |
+| `i32` | 2 147 483 647 | 2,1 tỉ: một ngày giao dịch của đối tác lớn là vượt |
+| `u32` | 4 294 967 295 | 4,3 tỉ: gấp đôi, nhưng chỉ dời ngày sập lại vài tháng |
+| `i64` | khoảng 9,22 × 10¹⁸ | đủ cho mọi hệ thống thanh toán |
 
 **Một lời khuyên cho người làm hệ thống tài chính:** đừng bao giờ dùng `f32` hay `f64` để lưu tiền. Số thực nhị phân không biểu diễn chính xác được 0,1, và `0.1 + 0.2` không bằng `0.3`. Hãy lưu tiền bằng số nguyên theo đơn vị nhỏ nhất (đồng, xu), và dùng `i64` hoặc `u64` — đủ cho hơn chín tỉ tỉ đồng.
 
@@ -93,6 +107,8 @@ Hãy đi qua từng phần của ví dụ.
 
 Lựa chọn nào đúng phụ thuộc vào **ý nghĩa nghiệp vụ**. Với số tiền, tràn số là lỗi nghiêm trọng, nên dùng `checked_add` và xử lý lỗi. Với bộ đếm vòng tròn (số thứ tự gói tin, chỉ số trong bộ đệm vòng), quay vòng chính là điều bạn muốn — dùng `wrapping_add`. Với âm lượng hay độ sáng, dừng ở mức tối đa là hợp lý — dùng `saturating_add`. Nếu dịch vụ đối soát trong câu chuyện của Minh được viết bằng Rust với `checked_add`, ngày khuyến mãi lớn sẽ cho ra một lỗi rõ ràng thay vì một con số âm vô nghĩa.
 
+{{fig:ch03-tran-so}}
+
 Và nếu bạn chỉ viết `a + 10` thì sao? Ở bản debug, chương trình sẽ panic với thông báo "attempt to add with overflow". Ở bản release, nó quay vòng. Mục "Góc chuyên sâu" giải thích vì sao.
 
 **Tuple và mảng.** Tuple `(10, 2.5, 'R')` gom nhiều giá trị khác kiểu thành một, và có thể được "mở ra" thành từng biến bằng `let (n, f, ch) = diem;` — cú pháp gọi là *destructuring*. Mảng `[0u32; 5]` có kích thước cố định, biết lúc biên dịch, và mọi phần tử cùng kiểu. Truy cập ngoài biên mảng luôn bị kiểm tra: nếu chỉ số là hằng số, trình biên dịch báo lỗi; nếu là biến, chương trình panic thay vì đọc bộ nhớ rác.
@@ -103,6 +119,12 @@ Và nếu bạn chỉ viết `a + 10` thì sao? Ở bản debug, chương trình
 - `u8::try_from(300)` trả về `Result`: `Ok` nếu giá trị vừa, `Err` nếu không. Với mọi dữ liệu đến từ bên ngoài — người dùng, mạng, file, ngân hàng đối tác — hãy dùng `try_from`.
 
 Quy tắc thực tế: `as` chỉ dùng khi bạn *biết chắc* giá trị vừa, và nên có comment giải thích vì sao. Clippy có lint để cảnh báo những phép `as` có thể mất dữ liệu.
+
+{{fig:ch03-as-u8}}
+
+:::meo Mở rộng thì dùng `from`
+Khi phép chuyển không bao giờ mất dữ liệu, hãy viết `u64::from(x)` thay cho `x as u64`. Cả hai cho cùng kết quả hôm nay. Nhưng nếu ngày mai ai đó đổi `x` thành `i128`, bản `from` sẽ không biên dịch, còn bản `as` lặng lẽ cắt bớt số. Bạn vừa nhờ trình biên dịch canh giúp một giả định.
+:::
 
 **Thao tác bit mới.** `bit_width` và `isolate_highest_one` được ổn định từ **Rust 1.97**: hàm đầu cho biết cần bao nhiêu bit để biểu diễn giá trị, hàm sau chỉ giữ lại bit 1 cao nhất. 88 ở dạng nhị phân là `1011000`, cần 7 bit, và bit cao nhất có giá trị 64. Những hàm này hữu ích khi viết bộ cấp phát bộ nhớ, cấu trúc cây hay thuật toán nén.
 
@@ -125,6 +147,8 @@ Thân hàm là một khối, và giá trị của khối là giá trị của bi
 
 Đây là lỗi mà gần như mọi người mới học Rust đều gặp: thêm dấu `;` vào dòng cuối theo thói quen, biến biểu thức thành câu lệnh, hàm trả về `()` thay vì `i32`, và trình biên dịch báo `expected i32, found ()`. May mắn là thông báo lỗi sẽ gợi ý luôn: "remove this semicolon".
 
+{{fig:ch03-bieu-thuc}}
+
 ### 5. Luồng điều khiển cũng là biểu thức
 
 {{bin:chapter-03/dieu_khien}}
@@ -142,6 +166,14 @@ Thân hàm là một khối, và giá trị của khối là giá trị của bi
 **`for` luôn duyệt qua iterator.** Rust không có vòng lặp `for (i = 0; i < n; i++)` kiểu C. Thay vào đó, `for i in 0..n` duyệt qua một *range* — từ 0 đến `n - 1`. Viết `0..=n` nếu muốn bao gồm cả `n`. Không phải tự viết điều kiện dừng nghĩa là không có lỗi lệch một (*off-by-one*) — một trong những lỗi phổ biến nhất trong lập trình.
 
 **`match` phải phủ hết mọi trường hợp.** Hàm `phan_loai` dùng `match` để chia số nguyên thành bốn nhóm, với các *pattern* là khoảng (`i32::MIN..=-1`, `1..=9`), giá trị cụ thể (`0`) và ký tự đại diện `_` cho "mọi giá trị còn lại". Nếu bạn quên một khoảng — ví dụ bỏ nhánh `_` — trình biên dịch sẽ từ chối và liệt kê chính xác những giá trị chưa được xử lý. Tính năng này, gọi là *kiểm tra phủ hết* (*exhaustiveness checking*), là một trong những công cụ mạnh nhất của Rust. Chương 6 sẽ cho thấy vì sao.
+
+Ba loại vòng lặp, chọn theo câu hỏi bạn đang trả lời:
+
+| Câu hỏi | Dùng | Ví dụ |
+|---|---|---|
+| Với *mỗi* phần tử thì làm gì? | `for` | duyệt danh sách giao dịch |
+| Làm *cho đến khi* điều kiện sai? | `while` | đọc tiếp khi bộ đệm còn dữ liệu |
+| Thử đến khi *có kết quả*? | `loop` + `break gia_tri` | kết nối lại, tìm số đầu tiên thỏa mãn |
 
 **Gán destructuring.** Trong hàm `fibonacci`, dòng `(a, b) = (b, a + b);` gán đồng thời hai biến mà không cần biến tạm. Vế phải được tính xong hoàn toàn trước khi gán, nên không có chuyện `a` bị ghi đè trước khi được dùng.
 
@@ -181,6 +213,18 @@ Chi phí hiệu năng thực tế thường nhỏ hơn bạn nghĩ, vì phần l
 3. Viết FizzBuzz chỉ bằng một `match` trên tuple `(n % 3, n % 5)`.
 4. Dùng `loop` và `break` có giá trị để tìm số Fibonacci đầu tiên lớn hơn một tỉ.
 5. Viết hàm cộng tổng giá trị một danh sách giao dịch (tính bằng đồng, kiểu `u64`) trả về `Option<u64>`, trả `None` nếu tổng tràn. Thử với danh sách có hai giá trị `u64::MAX / 2 + 1`.
+
+## Lời giải tham khảo
+
+{{bin:chapter-03/loi_giai_ch03}}
+
+{{out:chapter-03/loi_giai_ch03}}
+
+Vài điều đáng để ý trong lời giải:
+
+- **Bài 1.** `checked_mul` trả `Option`, và dấu `?` thoát khỏi hàm ngay khi gặp `None`. 20! là giai thừa lớn nhất vừa `u64`.
+- **Bài 3.** `match` trên tuple biến bốn nhánh `if` lồng nhau thành một bảng. Thứ tự các nhánh quan trọng: `(0, 0)` phải đứng đầu.
+- **Bài 5.** `try_fold` là `fold` biết dừng sớm. Với hai giá trị `u64::MAX / 2 + 1`, tổng đúng bằng `u64::MAX + 1`, vượt giới hạn một đơn vị.
 
 ## Tóm tắt
 

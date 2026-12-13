@@ -3,6 +3,7 @@ chapter: 4
 title: "Ownership — quyền sở hữu"
 part: 1
 code: code/chapter-04
+summary: "Mỗi giá trị có đúng một chủ. Từ quy tắc ấy, Rust bỏ được cả free() lẫn bộ thu gom rác."
 ---
 
 # Chương 4. Ownership — quyền sở hữu
@@ -49,14 +50,7 @@ Câu trả lời thứ ba nghe đơn giản đến mức khó tin là nó hiệu
 
 Một `String` trong Rust là sự kết hợp của cả hai. Trên stack là một cấu trúc nhỏ gồm ba trường — con trỏ tới heap, độ dài hiện tại, dung lượng đã cấp phát — tổng cộng 24 byte trên máy 64 bit. Trên heap là mảng byte chứa nội dung chuỗi thật. `Vec<T>` và `Box<T>` cũng theo mô hình này.
 
-```text
-     stack (s1)                    heap
-  ┌───────────────┐          ┌───┬───┬───┬───┬───┬───┬───┬───┐
-  │ ptr ──────────┼─────────►│ x │ i │ n │   │ c │ h │ a │ o │
-  │ len = 8       │          └───┴───┴───┴───┴───┴───┴───┴───┘
-  │ cap = 8       │
-  └───────────────┘
-```
+{{fig:ch04-stack-heap}}
 
 Câu hỏi "ai giải phóng" chính là câu hỏi: khi phần stack biến mất, ai sẽ giải phóng phần heap?
 
@@ -98,7 +92,21 @@ error[E0382]: borrow of moved value: `s1`
 
 Chỉ có `s2` giải phóng vùng heap khi ra khỏi phạm vi. Một chủ, một lần giải phóng.
 
+{{fig:ch04-move}}
+
 Truyền giá trị vào hàm cũng là move. Khi gọi `lay_quyen(s2)`, quyền sở hữu chuyển vào tham số `s` của hàm. Khi hàm kết thúc, `s` ra khỏi phạm vi và chuỗi bị giải phóng ngay trong hàm. Sau dòng đó, `s2` ở `main` không còn dùng được. Ngược lại, trả về giá trị từ hàm cũng là move: hàm `tra_lai` nhận quyền sở hữu, sửa chuỗi, rồi trả quyền sở hữu lại cho người gọi.
+
+Nhìn chữ ký hàm là biết số phận của đối số, không cần đọc thân hàm:
+
+```rust
+fn dem(s: &String) -> usize;      // mượn: gọi xong, chuỗi vẫn là của bạn
+fn them(s: &mut String);          // mượn để sửa: chuỗi vẫn là của bạn, nội dung có thể khác
+fn luu(s: String);                // nhận hẳn: gọi xong, bạn không còn chuỗi nữa
+```
+
+:::thuc-te Ba câu hỏi chị Lan từng phải tra trong mã nguồn C
+*Ai giải phóng bộ đệm này? Hàm kia có giữ lại con trỏ không? Gọi xong tôi còn dùng được không?* Trong C, câu trả lời nằm trong comment nếu may mắn. Trong Rust, cả ba câu trả lời nằm trong kiểu của tham số, và trình biên dịch kiểm tra rằng không ai nói dối.
+:::
 
 Nếu mỗi lần muốn một hàm đọc dữ liệu, bạn phải chuyển quyền vào rồi nhận lại, thì code sẽ rất mệt mỏi. Đó là lý do chương 5 giới thiệu *borrowing* — cho mượn mà không chuyển quyền. Nhưng trước hết, bạn cần hiểu move, vì nó là nền móng.
 
@@ -109,6 +117,8 @@ Một kiểu không thể vừa là `Copy` vừa có logic giải phóng tài ng
 **Clone: sao chép sâu, phải viết rõ ràng.** Khi bạn thật sự muốn hai bản độc lập của một `String` hay `Vec`, hãy gọi `.clone()`. Phép clone cấp phát một vùng heap mới và chép toàn bộ dữ liệu sang. Rust bắt bạn viết `.clone()` một cách tường minh để chi phí ấy *hiện ra trong code*. Khi review, mỗi `.clone()` là một câu hỏi: "chỗ này có thật sự cần sao chép không?"
 
 So sánh với C++, nơi `std::string s2 = s1;` âm thầm sao chép toàn bộ chuỗi, và người đọc code phải tự biết điều đó. Hoặc với Java, nơi `String s2 = s1;` chỉ sao chép tham chiếu, và cả hai biến cùng trỏ tới một đối tượng mà GC sẽ dọn sau. Rust chọn cách thứ ba: mặc định là move (rẻ và an toàn), sao chép sâu phải xin phép.
+
+{{fig:ch04-move-copy-clone}}
 
 ### 4. Drop và RAII
 
@@ -143,6 +153,20 @@ Không cần `try/finally` như Java, không cần `defer` như Go, không cần
 
 Khác biệt với GC cũng rất quan trọng. Với GC, bạn không biết *khi nào* tài nguyên được giải phóng. Với Rust, bạn biết chính xác: ở dấu `}` đóng phạm vi của chủ sở hữu. Tính *tất định* này là lý do Rust phù hợp với những hệ thống cần độ trễ ổn định — như dịch vụ mà nhóm của Minh sẽ viết lại ở Phần 3.
 
+{{fig:ch04-raii}}
+
+:::can-than `let _ = ...` không giữ giá trị
+Viết `let _ = mo_khoa();` thì kết quả bị drop *ngay lập tức*, vì `_` không phải là một biến. Khóa vừa lấy đã được trả. Viết `let _khoa = mo_khoa();` thì giá trị sống tới hết phạm vi. Một dấu gạch dưới khác nhau hoàn toàn với một cái tên bắt đầu bằng gạch dưới.
+:::
+
+### 5. Chọn kiểu tham số
+
+Bạn chưa học `&T` kỹ, nhưng đã đủ để có một thói quen tốt: bắt đầu bằng mượn, chỉ nhận quyền sở hữu khi hàm thật sự cần *giữ lại* giá trị.
+
+{{fig:ch04-quyet-dinh}}
+
+Khi thấy mình định viết `.clone()` để gọi một hàm, hãy xem lại chữ ký của hàm đó trước. Rất thường, lỗi nằm ở chỗ hàm đòi `String` trong khi nó chỉ đọc.
+
 ## Góc chuyên sâu: move có tốn gì không?
 
 Một câu hỏi tự nhiên: nếu mỗi phép gán là một move, liệu có tốn kém không?
@@ -165,6 +189,17 @@ So với C++: `std::move` trong C++ không thực sự di chuyển gì; nó ch�
 2. Giải thích vì sao đoạn `let a = [String::new(), String::new()]; let b = a; println!("{:?}", a);` báo lỗi, còn nếu thay bằng `[0; 2]` thì không.
 3. Viết hàm `fn noi(a: String, b: &str) -> String` nối hai chuỗi mà **không** cấp phát thêm khi `a` còn đủ dung lượng. Gợi ý: hàm nhận quyền sở hữu `a`, nên nó có thể sửa `a` tại chỗ.
 4. Viết lại bằng Rust tình huống double free của thư viện thẻ: một hàm `phan_tich(bo_dem: Vec<u8>)` và người gọi cùng muốn "giải phóng" bộ đệm. Trình biên dịch nói gì?
+
+## Lời giải tham khảo
+
+{{bin:chapter-04/loi_giai_ch04}}
+
+{{out:chapter-04/loi_giai_ch04}}
+
+- **Bài 1.** Tệp ở phạm vi trong cùng bị xóa trước, và trong cùng một phạm vi thì khai báo sau bị xóa trước.
+- **Bài 2.** Mảng chỉ là `Copy` khi phần tử của nó là `Copy`. `String` quản lý vùng heap nên không phải, và `let b = a` chuyển cả mảng đi.
+- **Bài 3.** Con trỏ trước và sau khi nối bằng nhau: không có cấp phát mới. Nếu hàm nhận `&str` cho cả hai, nó *buộc* phải cấp phát.
+- **Bài 4.** Đây chính là lỗi của thư viện thẻ. `phan_tich(bo_dem)` chuyển quyền vào hàm, nên dòng `drop(bo_dem)` của người gọi bị từ chối với `E0382: use of moved value`. Muốn người gọi giữ quyền, đổi tham số thành `&[u8]`, và khi đó *hàm* không thể giải phóng nữa. Cả hai thiết kế đều đúng; chỉ có thiết kế mập mờ là không viết được.
 
 ## Tóm tắt
 

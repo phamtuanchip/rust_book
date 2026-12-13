@@ -3,6 +3,7 @@ chapter: 6
 title: "Struct, enum và pattern matching"
 part: 1
 code: code/chapter-06
+summary: "Thiết kế kiểu dữ liệu sao cho trạng thái sai không thể viết ra được, rồi để trình biên dịch liệt kê mọi chỗ bạn quên xử lý."
 ---
 
 # Chương 6. Struct, enum và pattern matching
@@ -31,6 +32,8 @@ class GiaoDich {
 ```
 
 Hãy đếm xem có bao nhiêu tổ hợp vô nghĩa. Trạng thái `"HOAN_TIEN"` mà `soTienHoan` là `null`. Trạng thái `"KHOI_TAO"` mà đã có `thoiGianQuyetToan`. Trạng thái `"THAT_BAI"` mà `lyDoThatBai` rỗng. Trạng thái viết sai chính tả thành `"DA_QUYET_TOAM"`. Mỗi tổ hợp vô nghĩa là một chỗ trong code phải có `if` để kiểm tra, và một lỗi tiềm tàng ở mỗi chỗ quên kiểm tra.
+
+{{fig:ch06-trang-thai}}
 
 Minh đã thấy một sự cố thật từ chính class này: một luồng xử lý hoàn tiền đặt `trangThai = "HOAN_TIEN"` rồi mới tính `soTienHoan`. Ở giữa hai dòng đó, một exception xảy ra. Cơ sở dữ liệu lưu lại một giao dịch "đã hoàn tiền" với số tiền hoàn là `null`. Báo cáo cuối tháng ném `NullPointerException`, và kế toán mất hai ngày đối soát bằng tay.
 
@@ -92,6 +95,10 @@ enum GiaoDich {
 
 Một giao dịch "hoàn tiền mà không có số tiền hoàn" đơn giản là không thể viết ra. Và lỗi chính tả `"DA_QUYET_TOAM"` trở thành lỗi biên dịch.
 
+Trạng thái nằm trong kiểu, còn *luật chuyển trạng thái* nằm trong chữ ký các phương thức:
+
+{{fig:ch06-may-trang-thai}}
+
 **`Option` và sự vắng mặt của `null`.** Rust không có `null`. Khi một giá trị có thể không tồn tại, bạn dùng `Option<T>`, một enum bình thường trong thư viện chuẩn:
 
 ```rust
@@ -104,6 +111,20 @@ enum Option<T> {
 Tương tự, `Result<T, E>` với hai biến thể `Ok(T)` và `Err(E)` là cách Rust biểu diễn một phép tính có thể thất bại (chương 7). Không có gì đặc biệt ở hai kiểu này — chúng chỉ là enum, được định nghĩa bằng chính những công cụ bạn vừa học.
 
 Điều quan trọng là: một `Option<String>` **không phải** là một `String`. Bạn không thể gọi `.len()` trên nó. Bạn phải xử lý trường hợp `None` trước — bằng `match`, `if let`, hoặc các phương thức như `unwrap_or`. Trình biên dịch không cho phép bạn quên. Đó là cách Rust tránh được "sai lầm tỉ đô" mà Tony Hoare thú nhận: khả năng vắng mặt được ghi ngay trong kiểu, không phải là một bất ngờ lúc chạy.
+
+Trong code hằng ngày, bạn hiếm khi viết `match` đầy đủ cho `Option`. Vài phương thức sau lo được phần lớn trường hợp:
+
+| Bạn muốn | Viết |
+|---|---|
+| giá trị mặc định khi vắng | `x.unwrap_or(0)`, `x.unwrap_or_default()` |
+| biến đổi nếu có | `x.map(\|v\| v * 2)` |
+| bước tiếp theo cũng có thể vắng | `x.and_then(tim_tiep)` |
+| vắng thì coi là lỗi | `x.ok_or("thieu ma giao dich")?` |
+| lấy ra và để lại `None` | `x.take()` |
+
+:::can-than `unwrap()` là một lời khẳng định
+`x.unwrap()` nói rằng "tôi chắc chắn ở đây có giá trị, nếu không thì cứ panic". Trong ví dụ và test, như vậy là ổn. Trong code chạy thật, hãy dùng `x.expect("lý do vì sao chắc chắn có")`: nếu bạn không viết nổi lý do, có lẽ bạn chưa chắc.
+:::
 
 ### 3. Pattern matching hiện đại
 
@@ -179,6 +200,8 @@ assert_eq!(size_of::<Option<Box<u8>>>(), size_of::<Box<u8>>()); // 8
 
 Kết quả: `Option<&T>` có chi phí bộ nhớ và tốc độ y hệt một con trỏ có thể null trong C — nhưng trình biên dịch buộc bạn kiểm tra `None` trước khi dùng. An toàn mà không mất phí. Tối ưu tương tự áp dụng cho `Option<Box<T>>`, `Option<NonZeroU32>`, và nhiều kiểu khác có giá trị "không hợp lệ" để tận dụng.
 
+{{fig:ch06-niche}}
+
 ## Lỗi thường gặp
 
 - **Dùng `_ =>` trong `match` enum của chính mình.** Mất cảnh báo khi thêm biến thể mới.
@@ -194,6 +217,16 @@ Kết quả: `Option<&T>` có chi phí bộ nhớ và tốc độ y hệt một 
 3. Dùng let chains viết hàm đọc chuỗi cấu hình dạng `"host=...;port=..."`, trả về `Option<(String, u16)>`.
 4. Viết enum `GiaoDich` như trong phần Kiến thức, kèm phương thức `hoan_tien(self, so_tien: u64) -> Result<GiaoDich, String>` chỉ cho phép hoàn tiền từ trạng thái `DaQuyetToan` và số tiền hoàn không vượt quá số tiền gốc.
 5. Dùng `size_of` kiểm tra kích thước của `Option<u32>` và `Option<std::num::NonZeroU32>`. Giải thích vì sao chúng khác nhau.
+
+## Lời giải tham khảo
+
+{{bin:chapter-06/loi_giai_ch06}}
+
+{{out:chapter-06/loi_giai_ch06}}
+
+- **Bài 2.** Gom các từ vào `Vec<&str>` rồi `match` trên `as_slice()`. Mỗi lệnh là một hình dạng, đọc như bảng cú pháp. Nhánh cuối gom *mọi* trường hợp sai vào một chỗ.
+- **Bài 4.** `hoan_tien` nhận `self`. Sau khi gọi, giao dịch cũ không còn, nên không thể hoàn tiền hai lần trên cùng một biến. Nhánh `khac =>` ở đây là có chủ đích: mọi trạng thái khác, kể cả trạng thái thêm sau này, đều *không* được hoàn tiền.
+- **Bài 5.** `Option<u32>` cần 8 byte vì mọi giá trị `u32` đều hợp lệ, không còn chỗ trống để biểu diễn `None`. `NonZeroU32` hứa không bao giờ bằng 0, nên số 0 được dùng làm `None` và kích thước vẫn là 4 byte.
 
 ## Tóm tắt
 

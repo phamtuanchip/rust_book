@@ -1,5 +1,6 @@
 ---
 title: "Lời tựa"
+summary: "Vì sao có cuốn sách này, nó dành cho ai, và nên đọc theo thứ tự nào."
 ---
 
 # Lời tựa
@@ -32,6 +33,10 @@ Nhóm kỹ sư và công ty của họ là **hư cấu**. Nhưng mọi sự cố
 - **Phần 6 — Phụ lục** (chương 32): lộ trình học tiếp, cheat sheet, và đoạn kết của câu chuyện.
 
 Nếu bạn đã biết Rust cơ bản, có thể bắt đầu từ Phần 3. Nếu bạn là người ra quyết định và chỉ muốn biết "có nên chuyển không", hãy đọc chương 1, rồi cả Phần 4.
+
+:::nho Một chương gồm những gì
+Chương nào cũng đi theo cùng một nhịp: **câu chuyện** (nền hồng) đặt ra vấn đề, **kiến thức** và ví dụ chạy thật giải quyết nó, **góc chuyên sâu** dành cho người muốn biết bên dưới có gì, rồi **lỗi thường gặp**, **bài tập** và **lời giải tham khảo** được gập lại để bạn tự làm trước. Đọc lần đầu, bạn có thể bỏ qua góc chuyên sâu mà không mất mạch.
+:::
 
 ## Phiên bản
 

@@ -3,6 +3,7 @@ chapter: 2
 title: "Cài đặt, Cargo và bộ công cụ"
 part: 1
 code: code/chapter-02
+summary: "Một bộ công cụ chuẩn cho mọi dự án: cài bằng rustup, làm việc hằng ngày với Cargo, và vì sao không bao giờ được đo tốc độ bằng bản debug."
 ---
 
 # Chương 2. Cài đặt, Cargo và bộ công cụ
@@ -56,6 +57,8 @@ Trên Windows, Rust dùng linker của Microsoft, nên bạn cần cài "Visual 
 
 Sau khi cài, bạn có ba chương trình chính: `rustc` (trình biên dịch), `cargo` (hệ thống build và quản lý gói) và `rustup` (quản lý chính chúng). Trong thực tế bạn sẽ hiếm khi gọi `rustc` trực tiếp; Cargo gọi nó cho bạn.
 
+{{fig:ch02-ba-cong-cu}}
+
 **Toolchain và channel.** `rustup` có thể giữ nhiều bộ công cụ (toolchain) cùng lúc. Rust có ba "kênh" (channel) phát hành:
 
 - **stable**: phiên bản chính thức, mỗi sáu tuần một bản. Code production luôn dùng kênh này.
@@ -63,6 +66,8 @@ Sau khi cài, bạn có ba chương trình chính: `rustc` (trình biên dịch)
 - **nightly**: build mỗi đêm từ nhánh phát triển, có những tính năng thử nghiệm phải bật bằng `#![feature(...)]`. Dùng để thử nghiệm, không dùng cho production.
 
 Cơ chế "đoàn tàu" (*release train*) này là lý do Rust có thể ra phiên bản đều như vắt chanh: một tính năng hoàn thiện sẽ lên tàu nightly, sáu tuần sau chuyển sang beta, sáu tuần sau nữa thành stable. Không có tính năng nào làm trễ cả đoàn tàu.
+
+{{fig:ch02-doan-tau}}
 
 **Khóa phiên bản cho dự án.** Một dự án có thể ghi rõ nó cần toolchain nào bằng file `rust-toolchain.toml` ở thư mục gốc. Khi bất kỳ ai chạy `cargo` trong thư mục đó, `rustup` tự cài và dùng đúng phiên bản. Sách này làm vậy:
 
@@ -99,6 +104,12 @@ cargo doc --open       # sinh tài liệu HTML cho dự án và mọi dependency
 
 Hãy để ý lệnh `cargo check`. Nó chạy toàn bộ phần phân tích của trình biên dịch — kiểm tra kiểu, kiểm tra ownership và borrowing — nhưng không sinh mã máy, nên nhanh hơn `cargo build` nhiều lần. Khi đang viết code và chỉ muốn biết "có lỗi không", hãy dùng `cargo check`. Thực tế, rust-analyzer trong trình soạn thảo của bạn chạy đúng phần việc này mỗi khi bạn lưu file.
 
+{{fig:ch02-rustc}}
+
+:::meo Vòng lặp làm việc trong ngày
+Mở một cửa sổ terminal bên cạnh trình soạn thảo, gõ `cargo check` sau mỗi thay đổi nhỏ, và chỉ chạy `cargo test` khi `check` đã sạch. Sửa *lỗi đầu tiên* rồi chạy lại: nhiều lỗi phía sau chỉ là hệ quả và sẽ tự biến mất.
+:::
+
 **Cargo.toml.** File `Cargo.toml` (định dạng TOML, dễ đọc như INI nhưng có cấu trúc) mô tả một *package*: tên, phiên bản, edition, các thư viện phụ thuộc. Package của chương này dùng lại cấu hình chung từ workspace:
 
 {{code:chapter-02/Cargo.toml}}
@@ -106,6 +117,8 @@ Hãy để ý lệnh `cargo check`. Nó chạy toàn bộ phần phân tích c�
 Toàn bộ code trong sách được tổ chức thành một **workspace** — một nhóm package dùng chung file khóa phiên bản và thư mục build. Đây là file gốc của workspace:
 
 {{code:Cargo.toml}}
+
+{{fig:ch02-workspace}}
 
 Ba dòng đáng chú ý:
 
@@ -126,6 +139,19 @@ cargo update                          # cập nhật trong phạm vi semver cho 
 ```
 
 Phiên bản crate tuân theo **semver** (*semantic versioning*): `MAJOR.MINOR.PATCH`. Khi bạn ghi `rayon = "1"`, Cargo hiểu là "bất kỳ phiên bản nào từ 1.0.0 trở lên nhưng dưới 2.0.0", vì theo quy ước, phiên bản MINOR và PATCH không được phá vỡ API. Phiên bản chính xác mà Cargo chọn được ghi vào file `Cargo.lock`.
+
+Đọc yêu cầu phiên bản là kỹ năng nhỏ nhưng dùng cả đời:
+
+| Viết trong `Cargo.toml` | Cargo chấp nhận | Khi nào dùng |
+|---|---|---|
+| `"1"` hoặc `"1.0"` | từ 1.0.0 tới trước 2.0.0 | mặc định, phù hợp với đa số crate |
+| `"1.4.2"` | từ 1.4.2 tới trước 2.0.0 | bạn cần một tính năng có từ 1.4.2 |
+| `"0.8"` | từ 0.8.0 tới trước **0.9.0** | crate chưa tới 1.0: đổi số giữa cũng có thể phá API |
+| `"=1.4.2"` | đúng 1.4.2 | hiếm: hai crate phải khớp nhau từng bản |
+
+:::can-than `"1.4.2"` không có nghĩa là đúng bản 1.4.2
+Nhiều người mới đọc dòng này như một phiên bản cố định. Nó là *mức tối thiểu*. Thứ cố định là `Cargo.lock`. Vì vậy, trên máy CI hãy chạy `cargo build --locked`: nếu file khóa không khớp `Cargo.toml`, lệnh sẽ báo lỗi thay vì âm thầm chọn lại phiên bản.
+:::
 
 Quy tắc về `Cargo.lock` rất đơn giản: với **ứng dụng** (chương trình chạy được), hãy commit nó vào git, để mọi máy — máy bạn, máy đồng nghiệp, máy CI, máy production — build ra đúng cùng một bộ thư viện. Với **thư viện**, việc commit là tùy chọn, vì người dùng thư viện của bạn sẽ có `Cargo.lock` riêng của họ.
 
@@ -186,6 +212,8 @@ Hiểu Cargo làm gì bên dưới giúp bạn tổ chức dự án lớn tốt 
 4. Gọi `rustc` cho từng crate theo thứ tự phụ thuộc, song song hết mức có thể. Mỗi crate là một **đơn vị biên dịch**.
 5. Lưu kết quả trung gian trong thư mục `target/` để lần build sau chỉ biên dịch lại phần thay đổi (*incremental compilation*).
 
+{{fig:ch02-cargo-build}}
+
 Điểm khác biệt lớn so với C là đơn vị biên dịch. Trong C, mỗi file `.c` được biên dịch độc lập. Trong Rust, cả một crate được biên dịch cùng lúc. Điều này cho phép trình biên dịch tối ưu xuyên suốt các file, nhưng cũng có nghĩa là một crate rất lớn sẽ biên dịch chậm. Lời khuyên thực tế: khi dự án lớn dần, hãy chia nó thành nhiều crate nhỏ trong một workspace. Cargo sẽ biên dịch chúng song song, và khi bạn sửa một crate, chỉ crate đó và những crate phụ thuộc vào nó phải biên dịch lại. Chương 12 nói kỹ hơn về cách tổ chức này.
 
 Thời gian biên dịch là phàn nàn phổ biến nhất về Rust, và nhóm phát triển đang làm việc liên tục để cải thiện nó: biên dịch song song phần frontend, backend Cranelift cho bản debug nhanh hơn, linker nhanh hơn được bật mặc định trên Linux. Nhưng ở thời điểm sách viết, Rust vẫn biên dịch chậm hơn Go đáng kể.
@@ -205,6 +233,20 @@ Thời gian biên dịch là phàn nàn phổ biến nhất về Rust, và nhóm
 3. Thêm `rust-toolchain.toml` khóa phiên bản 1.100.1. Chạy `rustup show` để thấy toolchain nào đang được chọn và vì sao.
 4. Viết vòng lặp tính tổng 10⁹ số nguyên. So sánh thời gian chạy giữa `cargo run` và `cargo run --release`.
 5. Chạy `cargo tree` trên một dự án dùng `tokio` với feature `full`. Có bao nhiêu crate? Crate nào bạn chưa từng nghe tên?
+
+## Lời giải tham khảo
+
+**Bài 1.** Không cần `regex` vẫn đếm được từ, và đó là một bài học riêng: trước khi thêm crate, hãy xem thư viện chuẩn đã có gì. Bản dưới đây dùng `split_whitespace` và trả lời luôn bài 4.
+
+{{bin:chapter-02/loi_giai_ch02}}
+
+{{out:chapter-02/loi_giai_ch02}}
+
+Nếu vẫn muốn dùng `regex`, phần lõi là `Regex::new(r"\w+")?.find_iter(s).count()`. `\w` của crate này hiểu Unicode, nên "Việt" được tính là một từ.
+
+**Bài 4.** Ở bản release bạn có thể thấy vòng lặp chạy trong 0 giây. LLVM nhận ra tổng 1 + 2 + … + n có công thức và thay cả vòng lặp bằng một phép nhân. Hàm `black_box` trong lời giải che giá trị `n` khỏi trình tối ưu, nhưng nó không cấm tối ưu phần thân vòng lặp. Đây là bài học đầu tiên về đo hiệu năng, và chương 21 sẽ quay lại.
+
+**Bài 5.** Số crate thay đổi theo phiên bản và hệ điều hành. Đếm bằng `cargo tree --prefix none --no-dedupe | sort -u`.
 
 ## Tóm tắt
 
