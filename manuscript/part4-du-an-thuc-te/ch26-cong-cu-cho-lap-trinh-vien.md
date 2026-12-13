@@ -3,6 +3,7 @@ chapter: 26
 title: "Công cụ cho lập trình viên: Ruff, uv, SWC, Turbopack, Biome, Zed"
 part: 4
 code: code/chapter-26
+summary: "Một công cụ chạy bốn phút tạo ra một thói quen; chạy một giây, nó tạo ra thói quen khác hẳn. Tốc độ của Ruff và uv đến từ đâu."
 ---
 
 # Chương 26. Công cụ cho lập trình viên: Ruff, uv, SWC, Turbopack, Biome, Zed
@@ -22,6 +23,8 @@ Vy — kỹ sư trẻ nhất nhóm — có một thói quen mà ai cũng biết:
 Một ngày, anh Tùng ở nhóm dữ liệu gửi vào kênh chat chung một đường link tới một công cụ tên là **Ruff**, kèm một dòng: "Thử cái này đi". Vy thử. Trên toàn bộ repo — khoảng bốn trăm nghìn dòng Python — Ruff chạy xong trong chưa đầy một giây. Cô chạy lại, vì nghĩ mình đã gõ nhầm lệnh. Vẫn chưa đầy một giây.
 
 Tuần sau, nhóm thay `pip` bằng **uv** — một công cụ cài gói Python cũng của cùng công ty Astral, cũng viết bằng Rust. Bước cài dependency giảm từ hai phút xuống còn khoảng mười giây khi có cache. Pipeline CI giảm từ bốn phút xuống dưới một phút.
+
+{{fig:ch26-ci}}
 
 Vy không còn đi pha cà phê sau mỗi lần đẩy code nữa. Quan trọng hơn: vì Ruff đủ nhanh, cô cấu hình nó chạy **mỗi lần lưu file** trong editor. Lỗi được bắt trước khi cô kịp chuyển sang dòng tiếp theo. Đó không chỉ là CI nhanh hơn — đó là một cách làm việc khác.
 
@@ -64,6 +67,8 @@ Không có phép màu nào ở đây. Tốc độ đến từ năm nguồn cụ 
 
 **Bốn: thiết kế lại kiến trúc.** Đây là điểm thường bị bỏ qua. Ruff không chỉ là "Flake8 viết bằng Rust". Flake8 chạy mỗi plugin như một lượt duyệt riêng qua mã nguồn; Ruff gộp hàng trăm luật vào **một lần duyệt** cây cú pháp duy nhất. uv dùng một cache toàn cục và *hard-link* file từ cache vào môi trường ảo thay vì sao chép. Turbopack tính toán tăng dần ở cấp từng hàm. Viết lại từ đầu cho phép sửa những quyết định kiến trúc mà công cụ cũ không thể thay đổi vì lý do tương thích.
 
+{{fig:ch26-mot-luot}}
+
 **Năm: phân phối dễ dàng.** Một file nhị phân tĩnh, không cần runtime. Không có "phiên bản Python nào?" hay "phiên bản Node nào?". `pip install ruff` tải về một file nhị phân Rust đã biên dịch sẵn, được đóng gói thành wheel bằng **maturin** (chương 20).
 
 ### 3. Ví dụ: linter song song tối giản
@@ -86,11 +91,7 @@ Ví dụ sinh ra bốn nghìn file Python giả lập, rồi chạy bốn luật
 
 ### 4. Kiến trúc của một linter thật kiểu Ruff
 
-```text
-file .py ──► lexer (token, zero-copy) ──► parser (AST trong arena)
-         ──► một lần duyệt AST, chạy mọi luật đã bật ──► chẩn đoán + bản sửa tự động
-song song theo file (Rayon) + cache kết quả theo hash nội dung file
-```
+{{fig:ch26-kien-truc}}
 
 Lexer chia mã nguồn thành token, mỗi token chỉ là một cặp vị trí bắt đầu và kết thúc trong chuỗi gốc — không sao chép. Parser xây cây cú pháp trong một arena. Một lần duyệt cây chạy mọi luật đã bật, mỗi luật nhìn vào những nút mà nó quan tâm. Kết quả là danh sách chẩn đoán, nhiều cái kèm theo bản sửa tự động. Toàn bộ chạy song song theo file, và kết quả được cache theo hash nội dung — file không đổi thì không phải kiểm tra lại.
 
@@ -136,6 +137,18 @@ Trait `Allocator` ổn định ở Rust 1.100 giúp mẫu arena dùng trực ti�
 3. Thêm cache: bỏ qua những file có hash nội dung không đổi so với lần chạy trước.
 4. Đóng gói linter thành module Python bằng PyO3 và maturin, rồi gọi nó từ Python.
 5. Chạy Ruff trên một repo Python mà bạn có, và so sánh thời gian với Flake8.
+
+## Lời giải tham khảo
+
+Lời giải ghép ba bài đầu thành một linter nhỏ nhưng trọn vẹn: duyệt thư mục thật, chạy song song, và nhớ kết quả theo nội dung file.
+
+{{bin:chapter-26/loi_giai_ch26}}
+
+{{out:chapter-26/loi_giai_ch26}}
+
+- **Bài 1.** Cách đếm tên này đơn giản và sẽ sai khi tên nằm trong chuỗi hay chú thích. Linter thật dựng cây cú pháp và bảng phạm vi.
+- **Bài 2.** Lời giải tự duyệt thư mục bằng `std::fs`. Crate `ignore` đáng dùng hơn cho dự án thật, vì nó hiểu `.gitignore` và duyệt song song.
+- **Bài 3.** Lần hai không phải kiểm tra file nào; sửa một file thì chỉ file đó được làm lại. Khi lưu cache xuống đĩa, khóa phải gồm cả *phiên bản của công cụ và cấu hình*, nếu không bạn sẽ nhận kết quả của bộ luật cũ. Ngoài ra `DefaultHasher` không hứa giữ nguyên giá trị giữa các phiên bản Rust, nên cache trên đĩa cần một hàm băm cố định.
 
 ## Tóm tắt
 

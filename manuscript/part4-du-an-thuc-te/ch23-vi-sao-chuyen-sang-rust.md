@@ -3,6 +3,7 @@ chapter: 23
 title: "Vì sao các tổ chức chuyển sang Rust"
 part: 4
 code: code/chapter-23
+summary: "Trước khi hỏi chuyển thế nào, hãy trả lời được tại sao, và khi nào thì không. Bằng chứng, động lực và một khung để quyết định."
 ---
 
 # Chương 23. Vì sao các tổ chức chuyển sang Rust
@@ -20,7 +21,7 @@ Ba phần đầu dạy bạn *cách* viết Rust. Phần 4 trả lời câu hỏ
 
 Anh Khoa đứng trên sân khấu hội thảo, trước khoảng ba trăm kỹ sư. Slide số bảy của anh chỉ có một con số, viết rất to: **12**.
 
-— Đây là số giao dịch trong ba mươi mốt ngày chạy song song mà bản Rust và bản C cho kết quả khác nhau, — anh nói. — Trên tổng số bốn mươi triệu giao dịch. Chúng tôi đã điều tra từng trường hợp một, và phát hiện ra một điều bất ngờ: cả mười hai trường hợp, bản *Rust* mới là bản đúng. Bản C đã sai suốt bảy năm qua — đọc lố một byte ở cuối một trường độ dài thay đổi, và hầu hết thời gian byte đó tình cờ bằng không.
+— Đây là số giao dịch trong ba mươi mốt ngày chạy song song mà bản Rust và bản C cho kết quả khác nhau, — anh nói. — Trên tổng số bốn mươi triệu giao dịch. Chúng tôi đã điều tra từng trường hợp một, và phát hiện ra một điều bất ngờ: cả mười hai trường hợp, bản *Rust* mới là bản đúng. Bản C đã sai suốt bảy năm qua — đọc lố hai byte rác ở cuối bộ đệm, và hầu hết thời gian hai byte đó tình cờ bằng không.
 
 Khán phòng im lặng một lúc. Rồi một người ở hàng ghế đầu giơ tay:
 
@@ -29,6 +30,8 @@ Khán phòng im lặng một lúc. Rồi một người ở hàng ghế đầu g
 — Có, — anh Khoa trả lời. — Và đó là slide tiếp theo.
 
 Slide số tám là một biểu đồ thời gian. Bản dịch đầu tiên của thư viện thẻ — chín nghìn dòng — do AI agent tạo ra trong một buổi chiều. Nó có 143 lỗi biên dịch. Sửa hết những lỗi đó mất hai tuần — và đó là hai tuần quý giá nhất của dự án, vì mỗi lỗi biên dịch là một chỗ mà bản C có giả định ngầm về bộ nhớ, và Rust buộc con người phải nói rõ giả định đó ra. Sau đó là sáu tuần viết test với dữ liệu vàng, một tháng chạy song song, và hai tuần review con người cho mọi khối `unsafe`.
+
+{{fig:ch23-du-an}}
 
 — Ba năm trước, — anh Khoa nói, — dự án này sẽ được ước tính một năm, và sẽ không bao giờ được duyệt. Năm nay nó mất bốn tháng. AI không làm phần khó. AI làm phần *tẻ nhạt*, và trả lại thời gian để con người làm phần khó.
 
@@ -57,6 +60,8 @@ Các cơ quan chính phủ cũng đã lên tiếng. NSA công bố hướng dẫ
 {{out:chapter-23/loi_bo_nho_kinh_dien}}
 
 Ví dụ tái hiện năm lớp lỗi kinh điển của C và C++ trong Rust, và cho thấy mỗi lỗi bị chặn ở đâu.
+
+{{fig:ch23-nam-loi}}
 
 **Tràn bộ đệm khi đọc** — lớp lỗi của Heartbleed. Năm 2014, lỗ hổng Heartbleed trong OpenSSL cho phép kẻ tấn công đọc tới 64 KB bộ nhớ máy chủ trong mỗi yêu cầu — bao gồm khóa riêng tư, mật khẩu, cookie phiên. Nguyên nhân: code tin vào độ dài mà chính kẻ tấn công khai báo trong gói tin, và sao chép bấy nhiêu byte từ một bộ đệm nhỏ hơn nhiều. Trong Rust, đọc một slice bằng `get` trả về `None` khi vượt biên; đọc bằng `[]` gây panic có kiểm soát. Không có cách nào trong safe Rust để đọc ra ngoài vùng nhớ được cấp — **không bao giờ lộ bộ nhớ**.
 
@@ -118,6 +123,12 @@ Một cuốn sách về Rust nói về khi nào không nên dùng Rust có vẻ 
 5. **Chạy song song và so sánh.** Shadow traffic, A/B, đo độ trễ p99, CPU, bộ nhớ, tỷ lệ lỗi. Mọi khác biệt đều phải được giải thích.
 6. **Đặt quy tắc cho code mới.** Một khi đã có nền tảng, code mới ở vùng đó viết bằng Rust. Đây là chiến lược Android.
 
+{{fig:ch23-quyet-dinh}}
+
+:::thuc-te Câu hỏi của người giữ ngân sách
+Sau buổi hội thảo, giám đốc tài chính hỏi anh Khoa đúng một câu: "Nếu thất bại thì sao?". Điều thuyết phục được người hỏi không phải là số liệu của Google, mà là câu trả lời này: "Bản C vẫn chạy song song suốt thời gian thử. Nếu bản Rust sai, khách hàng không thấy gì, và chúng ta tắt nó trong một phút."
+:::
+
 ## Góc chuyên sâu: "an toàn bộ nhớ" có phải chỉ là chuyện bảo mật?
 
 Không. Lỗi bộ nhớ còn là nguồn của những sự cố khó tái hiện nhất: crash ngẫu nhiên, dữ liệu hỏng âm thầm, những "heisenbug" biến mất ngay khi bạn bật log để tìm chúng. Lỗi đè khóa mã hóa trong firmware POS ở chương 22 mất gần một năm để tái hiện. Mười hai giao dịch sai trong bản C của thư viện thẻ đã tồn tại bảy năm mà không ai biết.
@@ -137,6 +148,30 @@ Các nhóm chuyển sang Rust thường báo cáo lợi ích về **năng suất
 2. Liệt kê ba module trong một hệ thống bạn biết có xử lý đầu vào không tin cậy. Đánh giá mức rủi ro bộ nhớ của từng module.
 3. Chọn một hàm C khoảng 100 dòng. Nhờ một AI agent dịch sang Rust. Đếm số lỗi biên dịch, phân loại chúng, và ghi lại mỗi lỗi tiết lộ giả định ngầm nào của code C.
 4. Viết một trang "đề xuất thử nghiệm Rust" cho đội của bạn theo khung sáu bước ở trên.
+
+## Lời giải tham khảo
+
+Bài tập chương này không có đáp án duy nhất. Dưới đây là điểm cần có trong câu trả lời tốt.
+
+**Bài 1.** Lỗ hổng tập trung ở code mới và giảm dần theo tuổi của code. Vì vậy, chỉ cần ngừng tạo thêm code không an toàn, tổng số lỗ hổng sẽ tự giảm. Viết lại code cũ thì vừa tốn kém, vừa thay phần đã ổn định bằng phần chưa được thử thách.
+
+**Bài 2.** Ba nơi thường gặp: phân tích file người dùng tải lên, giải mã gói tin mạng, xử lý ảnh hoặc font. Hãy chấm từng nơi theo hai trục: dữ liệu đến từ ai, và module chạy với quyền gì.
+
+**Bài 3.** Hãy thử xếp lỗi vào bốn nhóm: con trỏ có thể null mà không ai ghi lại, vùng nhớ được hai nơi cùng giữ, độ dài đi rời khỏi bộ đệm, và biến toàn cục được sửa từ nhiều chỗ. Mỗi lỗi là một câu hỏi cho người còn nhớ code C.
+
+**Bài 4.** Một khung đủ dùng cho một trang (các con số chỉ là ví dụ, hãy thay bằng số của bạn):
+
+```text
+Vấn đề:      3 sự cố trong 12 tháng do lỗi bộ nhớ ở module X, 9 giờ ngừng dịch vụ
+Lát cắt:     module X, 2 000 dòng, giao diện C gồm 6 hàm
+Cách làm:    thay sau giao diện cũ; chạy bóng 30 ngày; so từng kết quả
+Thành công:  0 khác biệt không giải thích được; p99 không tăng
+Quay lui:    tắt bằng cờ cấu hình, dưới 1 phút; bản C giữ thêm 2 quý
+Chi phí:     2 người, 8 tuần, trong đó 2 tuần học
+Dừng khi:    quá 10 tuần mà chưa chạy bóng được
+```
+
+Dòng cuối hay bị bỏ quên nhất, và là dòng làm người duyệt yên tâm nhất.
 
 ## Tóm tắt
 

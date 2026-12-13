@@ -1,0 +1,2 @@
+bai 1: sort_unstable 82 ms | quicksort + join 35 ms | par_sort_unstable 27 ms
+bai 4: chung cache line 369 ms | moi bo dem mot line 61 ms

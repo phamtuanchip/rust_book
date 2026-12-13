@@ -3,6 +3,7 @@ chapter: 27
 title: "Song song dữ liệu trên CPU với Rayon"
 part: 4
 code: code/chapter-27
+summary: "Đổi iter() thành par_iter(), và tám nhân cùng làm việc. Rayon cân bằng tải thế nào, và khi nào thêm nhân không giúp gì nữa."
 ---
 
 # Chương 27. Song song dữ liệu trên CPU với Rayon
@@ -64,6 +65,8 @@ Mỗi luồng có một **hàng đợi hai đầu** (*deque*) công việc riên
 
 Với Mandelbrot, điều đó có nghĩa là: luồng nhận phần dễ làm xong sớm, rồi đi trộm bớt việc từ luồng đang vật lộn với phần khó. Tải được cân bằng tự động, theo thời gian thực, mà bạn không phải chia khối bằng tay hay đoán trước phần nào nặng.
 
+{{fig:ch27-trom}}
+
 Vì sao trộm từ đầu *kia*? Vì các việc ở đầu kia là những việc được chia ra sớm nhất — tức là những khối lớn nhất. Một lần trộm lấy được nhiều việc, nên số lần trộm ít, và chi phí đồng bộ thấp.
 
 ### 4. Vì sao an toàn
@@ -79,6 +82,19 @@ So sánh với OpenMP trong C và C++: bạn đặt `#pragma omp parallel for` t
 
 Đó là khác biệt cốt lõi: trong Rust, song song hóa **sai** không biên dịch được. Trong C++, nó biên dịch được và chạy *gần như* đúng.
 
+**Chọn phép gom kết quả nào?** Những mẫu dưới đây phủ phần lớn nhu cầu:
+
+| Muốn gì | Viết |
+|---|---|
+| Biến đổi từng phần tử, giữ thứ tự | `.par_iter().map(f).collect::<Vec<_>>()` |
+| Cộng, tìm lớn nhất | `.sum()`, `.max()` |
+| Gom vào bảng băm | `.fold(HashMap::new, them_vao).reduce(HashMap::new, gop_hai_bang)` |
+| Xử lý từng khối lớn của một mảng | `.par_chunks(4096)` |
+| Sửa mảng tại chỗ | `.par_iter_mut().for_each(f)` |
+| Dừng khi có lỗi | `.map(f).collect::<Result<Vec<_>, _>>()` |
+
+Dòng "bảng băm" đáng đọc kỹ. `fold` của Rayon không trả về *một* kết quả mà trả về *mỗi khối một kết quả*; `reduce` sau đó gộp chúng từng đôi. Nó chính là mẫu "mỗi luồng một bảng riêng, gộp ở cuối" mà bạn đã viết bằng tay ở bài 1 chương 15.
+
 ### 5. Giới hạn của CPU
 
 Với tác vụ chấm điểm rủi ro của anh Tùng, tám nhân CPU giảm thời gian từ hai phút xuống hai mươi giây. Tuyệt vời. Nhưng anh Khoa có một câu hỏi khác: hệ thống chống gian lận *thời gian thực* — chấm điểm mỗi giao dịch ngay khi nó xảy ra, với một mô hình mạng nơ-ron lớn hơn nhiều — cần dưới 10 ms cho mỗi lô. Tám nhân có đủ không?
@@ -86,6 +102,8 @@ Với tác vụ chấm điểm rủi ro của anh Tùng, tám nhân CPU giảm t
 Câu trả lời đến từ ba giới hạn cơ bản của CPU.
 
 **Định luật Amdahl.** Nếu 10% chương trình phải chạy tuần tự — đọc dữ liệu, gộp kết quả, ghi ra — thì tăng tốc tối đa là 10 lần, dù bạn có bao nhiêu nhân đi nữa. Phần tuần tự trở thành nút thắt.
+
+{{fig:ch27-amdahl}}
 
 **Băng thông bộ nhớ.** Với những phép tính nhẹ trên dữ liệu lớn — cộng hai mảng, nhân vô hướng — CPU tính nhanh hơn nhiều so với tốc độ RAM có thể đưa dữ liệu tới. Thêm nhân không giúp gì; tất cả các nhân cùng chờ RAM.
 
@@ -109,6 +127,8 @@ Hai luồng ghi vào hai biến *khác nhau* — không có data race, không c�
 
 Ví dụ kinh điển: một `Vec<AtomicU64>` làm bộ đếm riêng cho mỗi luồng. Tám bộ đếm 8 byte nằm vừa khít trong một cache line 64 byte — và cả tám luồng tranh nhau nó.
 
+{{fig:ch27-false-sharing}}
+
 Cách sửa: đệm mỗi phần tử ra 64 hoặc 128 byte — bằng `#[repr(align(128))]` hoặc `crossbeam_utils::CachePadded` — để mỗi bộ đếm nằm trên cache line riêng. Hoặc tốt hơn: để mỗi luồng tích lũy vào biến cục bộ, rồi gộp lại ở cuối. Đó chính xác là điều `reduce` của Rayon làm.
 
 ## Lỗi thường gặp
@@ -123,6 +143,16 @@ Cách sửa: đệm mỗi phần tử ra 64 hoặc 128 byte — bằng `#[repr(a
 2. Lưu ảnh Mandelbrot ra file PPM (một định dạng ảnh dạng văn bản rất đơn giản), tô màu theo số vòng lặp.
 3. Đo `par_iter().map(|x| x + 1).sum()` trên một trăm triệu phần tử với 1, 2, 4 và 8 luồng (đặt biến môi trường `RAYON_NUM_THREADS`). Vẽ biểu đồ, và giải thích vì sao tăng tốc không tuyến tính.
 4. Tạo false sharing có chủ ý với `Vec<AtomicU64>`, rồi sửa bằng `CachePadded`. Đo chênh lệch.
+
+## Lời giải tham khảo
+
+{{bin:chapter-27/loi_giai_ch27}}
+
+{{out:chapter-27/loi_giai_ch27}}
+
+- **Bài 1.** `split_at_mut` (chương 19) là chìa khóa: hai nửa không giao nhau nên hai closure cùng giữ `&mut` được. Ngưỡng 5 000 tránh việc chia tới tận những mảng vài phần tử. Bước phân hoạch đầu tiên chạm vào toàn bộ mảng mà chỉ chạy trên một luồng: đó là phần tuần tự trong định luật Amdahl, và là một lý do bản tự viết vẫn thua `par_sort_unstable`.
+- **Bài 3.** Phép cộng quá nhẹ so với việc đọc dữ liệu, nên từ một số luồng nào đó các nhân cùng chờ RAM và đường cong đi ngang.
+- **Bài 4.** Không đổi một dòng logic nào, chỉ thêm `#[repr(align(128))]`, chương trình nhanh lên khoảng sáu lần trong lần chạy này.
 
 ## Tóm tắt
 

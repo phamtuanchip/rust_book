@@ -1,0 +1,5 @@
+a.py:1: F401 import khong dung
+b.py:2: E711 dung `is None`
+lan 1: kiem tra 2/2 file
+lan 2: kiem tra 0/2 file
+sau khi sua a.py: kiem tra 1/2 file, con 1 loi

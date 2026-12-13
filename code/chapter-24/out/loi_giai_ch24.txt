@@ -1,0 +1,5 @@
+bai 1: Some(10) None Some(30)
+bai 2:  1 manh    3.3 trieu thao tac/giay
+bai 2:  4 manh    8.6 trieu thao tac/giay
+bai 2: 16 manh   22.7 trieu thao tac/giay
+bai 2: 64 manh   38.7 trieu thao tac/giay

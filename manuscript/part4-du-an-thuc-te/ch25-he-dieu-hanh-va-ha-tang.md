@@ -3,6 +3,7 @@ chapter: 25
 title: "Hệ điều hành và hạ tầng: Linux, Windows, Android, Firecracker, fish"
 part: 4
 code: code/chapter-25
+summary: "Nhân Linux chỉ nói một ngôn ngữ suốt ba mươi năm. Cách Rust bước vào, và cách thay ruột một hệ thống mà giữ nguyên vỏ."
 ---
 
 # Chương 25. Hệ điều hành và hạ tầng: Linux, Windows, Android, Firecracker, fish
@@ -28,6 +29,8 @@ Một driver viết bằng Rust, dùng những API an toàn mà nhân cung cấp
 Câu chuyện này có ý nghĩa đặc biệt với chị Lan. Thư viện thẻ bằng C của công ty được bảy dịch vụ khác nhau sử dụng. Chị không thể yêu cầu bảy đội cùng thay đổi một lúc. Chị cần đúng chiến lược mà các nhà phát triển nhân Linux, Windows và Android đã dùng: **thay ruột, giữ vỏ**.
 
 ## Kiến thức
+
+{{fig:ch25-moc}}
 
 ### 1. Nhân Linux
 
@@ -65,6 +68,8 @@ Bài toán của Firecracker là một nghịch lý: phải cách ly ở cấp m
 
 Phần mềm giám sát máy ảo (VMM) nằm đúng tại ranh giới cách ly. Nó nhận dữ liệu từ máy ảo — mà máy ảo chạy code của bất kỳ ai, kể cả kẻ tấn công. Một lỗi bộ nhớ trong VMM có thể cho phép code độc hại thoát khỏi máy ảo và truy cập dữ liệu của khách hàng khác. Đó là kịch bản tồi tệ nhất của điện toán đám mây. Firecracker giải quyết bằng hai cách: viết bằng Rust, và tối giản đến cực đoan — chỉ mô phỏng vài thiết bị ảo tối thiểu, giảm bề mặt tấn công. Nó chia sẻ thư viện với cộng đồng **rust-vmm**, cũng được dùng bởi Cloud Hypervisor và crosvm của ChromeOS.
 
+{{fig:ch25-firecracker}}
+
 ### 5. fish shell: con tàu của Theseus
 
 Có một câu đố triết học cổ: nếu con tàu của Theseus được thay từng tấm ván một, cho đến khi không còn tấm ván gốc nào, thì nó còn là con tàu cũ không?
@@ -76,6 +81,8 @@ Có một câu đố triết học cổ: nếu con tàu của Theseus được t
 ### 6. Mẫu "thay thế dần": giữ nguyên giao diện C
 
 Tên tiếng Anh của mẫu này — *strangler fig* — đến từ một loài cây sung bóp cổ ở rừng nhiệt đới. Nó mọc bám quanh một cây chủ, từ từ bao phủ, cho đến khi cây chủ chết đi và chỉ còn lại cây sung đứng đúng hình dáng cũ. Trong phần mềm: hệ thống mới mọc dần quanh hệ thống cũ, thay thế từng phần, cho đến khi hệ thống cũ không còn gì.
+
+{{fig:ch25-thay-dan}}
 
 Chìa khóa của mẫu này là một **giao diện ổn định**. Với nhân Linux, đó là API của nhân. Với thư viện thẻ của chị Lan, đó là các hàm C mà bảy dịch vụ đang gọi. Đây là cách nó trông trong Rust:
 
@@ -104,6 +111,8 @@ Hàm `phan_tich_tlv` trong `lib.rs` ở trên đọc gói tin theo định dạn
 Và đây chính xác là loại code đã sinh ra Heartbleed khi viết bằng C: đọc độ dài từ gói tin, rồi tin vào nó.
 
 Bản Rust dùng hai công cụ để biến điều đó thành bất khả thi. **Slice pattern** `[kieu, hi, lo, con @ ..]` tách ba byte đầu và phần còn lại trong một bước — nếu slice có ít hơn ba byte, pattern không khớp, và ta trả về lỗi `CutCut`. **`split_at_checked`** chia phần còn lại tại vị trí độ dài khai báo — nếu độ dài khai báo lớn hơn số byte thực có, nó trả về `None` thay vì đọc lố, và ta trả về lỗi `DaiQua` kèm cả hai con số. Không có chỉ số mảng nào, không có cách nào để đọc quá biên.
+
+{{fig:ch25-tlv}}
 
 {{bin:chapter-25/parser_an_toan}}
 
@@ -137,6 +146,15 @@ Dự án Rust-for-Linux xây dựng crate `kernel` để giải quyết những 
 2. Dùng `cbindgen` sinh file header cho `chapter-25`, và so sánh với header viết tay trong doc comment.
 3. Thêm `cargo fuzz` cho `phan_tich_tlv` và chạy trong mười phút. Fuzzer có tìm ra panic nào không?
 4. Đọc bài "Fish 4.0: The Fish Of Theseus". Liệt kê ba khó khăn lớn nhất mà nhóm gặp phải và cách họ xử lý.
+
+## Lời giải tham khảo
+
+{{bin:chapter-25/loi_giai_ch25}}
+
+{{out:chapter-25/loi_giai_ch25}}
+
+- **Bài 1.** Ba loại câu trả lời cần ba vùng giá trị khác nhau: lỗi (âm), không có (0), có (dương). Đừng gộp "lỗi" và "không có" vào cùng một số: người gọi sẽ không bao giờ phân biệt được.
+- **Bài 3.** Bắt đầu từ một gói *hợp lệ* rồi làm hỏng từng byte sẽ đi sâu hơn nhiều so với byte ngẫu nhiên: gần 80% số gói vẫn hợp lệ, so với chưa tới 5% trong ví dụ của chương. `cargo fuzz` tự động hóa đúng ý tưởng này, có thêm phản hồi từ độ phủ. Hãy chú ý tính chất được kiểm tra: *mã hóa lại phải ra đúng gói ban đầu*, mạnh hơn nhiều so với "không panic".
 
 ## Tóm tắt
 

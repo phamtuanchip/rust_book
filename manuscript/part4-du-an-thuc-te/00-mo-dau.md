@@ -1,6 +1,7 @@
 ---
 title: "Phần 4 — Dự án thực tế: cả ngành đang chuyển dịch"
 intro: true
+summary: "Discord, Cloudflare, Linux, Windows, Ruff: hồ sơ từng cuộc chuyển dịch, với số liệu công bố và ví dụ chạy được."
 ---
 
 # Phần 4 — Dự án thực tế: cả ngành đang chuyển dịch
