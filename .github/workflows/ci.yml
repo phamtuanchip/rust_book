@@ -21,9 +21,9 @@ jobs:
         working-directory: code
         run: cargo test --workspace
       - name: Build + chay moi vi du, ghi output that
-        run: node tools/verify.js
+        run: npm run verify
       - name: Kiem tra nguon sach
-        run: node tools/build.js check
+        run: npm run check
       - uses: actions/upload-artifact@v4
         with:
           name: out

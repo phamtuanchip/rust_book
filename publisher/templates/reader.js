@@ -6,16 +6,18 @@ const store = {
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* bỏ qua */ } },
 };
 const root = document.documentElement, body = document.body;
+// Mỗi quyển một tiền tố khóa (html data-store) vì mọi sách cùng tên miền github.io dùng chung localStorage.
+const K = (k) => (root.dataset.store || 'rb') + '-' + k;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 // ---- mục lục ----
 const menu = $('[data-act=menu]'), narrow = matchMedia('(max-width: 960px)'), isHome = body.classList.contains('p-home');
 const syncMenu = () => menu.setAttribute('aria-expanded', String(narrow.matches ? body.classList.contains('nav-open') : !body.classList.contains('nav-closed')));
 const closeMenu = () => { body.classList.remove('nav-open'); syncMenu(); };
-if (isHome || store.get('rb-nav') === '0') body.classList.add('nav-closed');
+if (isHome || store.get(K('nav')) === '0') body.classList.add('nav-closed');
 menu.addEventListener('click', () => {
   if (narrow.matches) body.classList.toggle('nav-open');
-  else { const closed = body.classList.toggle('nav-closed'); if (!isHome) store.set('rb-nav', closed ? '0' : null); }
+  else { const closed = body.classList.toggle('nav-closed'); if (!isHome) store.set(K('nav'), closed ? '0' : null); }
   syncMenu();
 });
 narrow.addEventListener('change', closeMenu);
@@ -31,12 +33,12 @@ typeBtn.addEventListener('click', () => showType(panel.hidden));
 document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('.type-panel, [data-act=type]')) showType(false); });
 const themes = $$('[data-theme-set]');
 const markTheme = () => themes.forEach((b) => b.setAttribute('aria-pressed', String(root.dataset.theme === b.dataset.themeSet)));
-themes.forEach((b) => b.addEventListener('click', () => { root.dataset.theme = b.dataset.themeSet; store.set('rb-theme', b.dataset.themeSet); markTheme(); }));
+themes.forEach((b) => b.addEventListener('click', () => { root.dataset.theme = b.dataset.themeSet; store.set(K('theme'), b.dataset.themeSet); markTheme(); }));
 markTheme();
 $$('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
-  const z = Math.min(1.4, Math.max(0.84, (Number(store.get('rb-size')) || 1) + 0.08 * b.dataset.zoom)).toFixed(2);
+  const z = Math.min(1.4, Math.max(0.84, (Number(store.get(K('size'))) || 1) + 0.08 * b.dataset.zoom)).toFixed(2);
   root.style.setProperty('--zoom', z);
-  store.set('rb-size', z);
+  store.set(K('size'), z);
 }));
 
 // ---- tiến độ, mục đang đọc, đọc tiếp ----
@@ -50,12 +52,12 @@ const onScroll = () => {
   let cur = -1;
   heads.forEach((h, i) => { if (h && h.getBoundingClientRect().top < 120) cur = i; });
   links.forEach((a, i) => a.classList.toggle('on', i === cur));
-  if (!isHome && scrollY > 200) store.set('rb-last', JSON.stringify([page, Math.round(scrollY), $('.opener h1').textContent]));
+  if (!isHome && scrollY > 200) store.set(K('last'), JSON.stringify([page, Math.round(scrollY), $('.opener h1').textContent]));
 };
 addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
 onScroll();
 try {
-  const last = JSON.parse(store.get('rb-last')), cont = $('[data-continue]');
+  const last = JSON.parse(store.get(K('last'))), cont = $('[data-continue]');
   if (cont && last) { cont.href = `${last[0]}#doc-tiep`; cont.textContent = `Đọc tiếp: ${last[2]}`; }
   if (last?.[0] === page && location.hash === '#doc-tiep') addEventListener('load', () => scrollTo({ top: last[1], behavior: 'instant' }));
 } catch { /* dữ liệu cũ hỏng: đọc từ đầu */ }

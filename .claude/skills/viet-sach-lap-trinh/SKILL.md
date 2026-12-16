@@ -13,9 +13,10 @@ description: Viết sách lập trình tiếng Việt (Rust, C, C++, Java, Node,
 <lang>_book/
 ├── manuscript/00-front-matter/, partN-<ten>/chNN-<slug>.md   # nguồn sách, YAML front-matter
 ├── code/chapter-NN/...            # ví dụ CHẠY ĐƯỢC, output thật trong out/<ten>.txt (Rust)
-├── templates/book.css, print.css  # CSS dùng chung HTML + riêng PDF
-├── tools/build.js                 # node tools/build.js check|html|pdf|all
-├── tools/verify.js                # biên dịch + chạy mọi ví dụ, ghi output theo cấu trúc repo
+├── publisher/                     # bản sao my_books/publisher (sửa ở my_books rồi sync)
+│   ├── engine/build.js            # npm run check | build:html | build:pdf
+│   ├── engine/verify-rust.js      # npm run verify: biên dịch + chạy mọi ví dụ, ghi output
+│   └── templates/                 # book.css, print.css, reader.js
 ├── prompts/system.md, chapter-template.md
 ├── metadata.yaml                  # title, subtitle, author, language: vi, version
 └── .github/workflows/ ci.yml (code), pages.yml (HTML → Pages), release.yml (tag v* → PDF → Release)
@@ -42,7 +43,7 @@ Front-matter mỗi chương: `chapter`, `title`, `part`, `code`. Số chương l
 
 ## 3b. Hình minh họa và ghi chú (rust_book)
 
-- Mỗi chương 2–5 hình: sơ đồ kiến trúc, lưu đồ quyết định, sơ đồ bộ nhớ, biểu đồ từ số đo thật. Không vẽ ASCII trong `text`. Chèn bằng `{{fig:chNN-ten}}` trên một dòng riêng; định nghĩa trong `figures/phanN.js` (`{ cap, draw(d) }`, hoặc `steps: [{ cap, draw }]` cho hình nhiều bước), API vẽ ở `tools/svg.js`.
+- Mỗi chương 2–5 hình: sơ đồ kiến trúc, lưu đồ quyết định, sơ đồ bộ nhớ, biểu đồ từ số đo thật. Không vẽ ASCII trong `text`. Chèn bằng `{{fig:chNN-ten}}` trên một dòng riêng; định nghĩa trong `figures/phanN.js` (`{ cap, draw(d) }`, hoặc `steps: [{ cap, draw }]` cho hình nhiều bước), API vẽ ở `publisher/engine/svg.js`.
 - Chú thích hình nói điều người đọc phải rút ra, không lặp lại tên hình. Số trong hình phải khớp output hoặc ghi rõ "minh họa".
 - Sau khi build, chạy `npm run check:figures` (thêm tiền tố trang để kiểm riêng, `SHOT=<thư mục>` để chụp) và nhìn ảnh bằng mắt.
 - Ghi chú: `:::meo|nho|can-than|thuc-te|hoi Tiêu đề` … `:::`. Dùng ít, mỗi cái một ý.

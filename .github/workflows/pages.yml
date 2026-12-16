@@ -1,3 +1,4 @@
+# Sinh boi my_books/publisher (node publisher/cli.js <sach> sync). Sua o my_books roi sync lai.
 name: Deploy Pages
 on:
   push:
@@ -22,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: node tools/build.js check && node tools/build.js html
+      - run: npm run check && npm run build:html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -48,11 +48,13 @@ rust_book/
 ├── manuscript/              # nguồn sách (Markdown + front-matter)
 ├── code/                    # Cargo workspace (chương 30 không có code) + crate proc-macro chapter-18-derive
 ├── figures/                 # hình minh họa, vẽ bằng code (mỗi phần một file)
-├── templates/               # book.css (HTML), print.css (PDF), reader.js (tìm kiếm, bước hình, màu nền)
-├── tools/build.js           # node tools/build.js check|html|pdf|all
-├── tools/svg.js             # bộ vẽ hình: hộp, mũi tên, ô nhớ, biểu đồ, sơ đồ tuần tự
-├── tools/check-figures.js   # mở trang bằng Chrome, tìm chữ tràn/đè trong hình và trang tràn ngang
-├── tools/verify.js          # build + chạy mọi ví dụ, ghi output thật
+├── metadata.yaml            # tên sách, phiên bản, repo, tên file PDF, tên các phần (publisher đọc file này)
+├── publisher/               # bản sao của my_books/publisher — ĐỪNG sửa ở đây, sửa ở my_books rồi sync
+│   ├── engine/build.js      # check | html | pdf | all
+│   ├── engine/svg.js        # bộ vẽ hình: hộp, mũi tên, ô nhớ, biểu đồ, sơ đồ tuần tự
+│   ├── engine/check-figures.js  # mở trang bằng Chrome, tìm chữ tràn/đè trong hình và trang tràn ngang
+│   ├── engine/verify-rust.js    # build + chạy mọi ví dụ, ghi output thật
+│   └── templates/           # book.css (HTML), print.css (PDF), reader.js (tìm kiếm, bước hình, màu nền)
 ├── tools/new-chapter.sh     # tạo package chương mới
 ├── prompts/                 # system prompt + khung chương cho viết cùng AI
 ├── .claude/                 # agent "tac-gia-sach-lap-trinh" + skill "viet-sach-lap-trinh"
@@ -75,6 +77,10 @@ npm run build:html    # -> dist/
 npm run check:figures # kiểm hình và bề rộng điện thoại trên dist/ (cần Chrome/Edge)
 npm run build:pdf     # -> formats/lap-trinh-rust.pdf
 ```
+
+## Công cụ phát hành dùng chung (my_books/publisher)
+
+Bộ dựng sách (HTML, PDF, kiểm hình, chạy ví dụ) đã chuyển sang repo `my_books`, thư mục `publisher/`, để mọi quyển dùng chung một mẫu. Repo này giữ một bản sao trong `publisher/` để GitHub Actions tự build được. Khi sửa công cụ: sửa ở `my_books/publisher`, rồi trong `my_books` chạy `node publisher/cli.js rust_book sync` và commit thay đổi ở đây.
 
 ## Phát hành
 

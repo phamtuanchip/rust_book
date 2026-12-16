@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const r1 = (n) => Math.round(n * 10) / 10;
 const LH = 1.35;
 
-// Ước lượng bề rộng chữ (Be Vietnam Pro / JetBrains Mono) để xuống dòng. tools/check-figures.js đo lại bằng trình duyệt.
+// Ước lượng bề rộng chữ (Be Vietnam Pro / JetBrains Mono) để xuống dòng. engine/check-figures.js đo lại bằng trình duyệt.
 function textWidth(s, size, mono, bold) {
   if (mono) return [...s].length * size * 0.602;
   let w = 0;

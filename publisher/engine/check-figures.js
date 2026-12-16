@@ -1,13 +1,13 @@
 // Mở các trang đã build bằng Chrome headless và tìm lỗi trình bày:
 //  - chữ trong hình tràn khỏi khung, bị mép hộp cắt ngang, hoặc đè lên chữ khác;
 //  - trang tràn ngang ở bề rộng điện thoại (390px).
-// Dùng: node tools/check-figures.js [tên trang...]      SHOT=<thư mục> để chụp ảnh từng hình.
+// Dùng: BOOK_DIR=<sách> node engine/check-figures.js [tên trang...]      SHOT=<thư mục> để chụp ảnh từng hình.
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
 
-const DIST = path.join(__dirname, '..', 'dist');
-const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find((p) => fs.existsSync(p));
+const DIST = path.join(path.resolve(process.env.BOOK_DIR || path.join(__dirname, '..', '..')), 'dist');
+const CHROME = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean).find((p) => fs.existsSync(p));
 const only = process.argv.slice(2);
 const pages = fs.readdirSync(DIST).filter((f) => f.endsWith('.html') && (!only.length || only.some((o) => f.startsWith(o))));
 

@@ -1,5 +1,5 @@
 // Bien dich va chay vi du, ghi output trong code/chapter-*/out/<ten>.txt.
-// Dung: node tools/verify.js [--no-run | --no-write] [--require-gpu] [chapter-NN ...]
+// Dung: BOOK_DIR=<sach> node engine/verify-rust.js [--no-run | --no-write] [--require-gpu] [chapter-NN ...]
 // verify: allow-fail -> vi du co y ket thuc bang Rust panic (kiem tra ca exit va stderr).
 // verify: skip-run   -> chi bien dich, vi du can phan cung dac biet.
 'use strict';
@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const CODE = path.join(__dirname, '..', 'code');
+const CODE = path.join(path.resolve(process.env.BOOK_DIR || path.join(__dirname, '..', '..')), 'code');
 const args = process.argv.slice(2);
 const flags = ['--no-run', '--no-write', '--require-gpu'];
 const RUN = !args.includes('--no-run');

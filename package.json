@@ -4,12 +4,12 @@
   "private": true,
   "description": "Sach Lap trinh Rust (tieng Viet) - build HTML/PDF tu manuscript Markdown",
   "scripts": {
-    "check": "node tools/build.js check",
-    "build:html": "node tools/build.js html",
-    "build:pdf": "node tools/build.js pdf",
-    "build": "node tools/build.js all",
-    "verify": "node tools/verify.js",
-    "check:figures": "node tools/check-figures.js"
+    "check": "node publisher/engine/build.js check",
+    "build:html": "node publisher/engine/build.js html",
+    "build:pdf": "node publisher/engine/build.js pdf",
+    "build": "node publisher/engine/build.js all",
+    "verify": "node publisher/engine/verify-rust.js",
+    "check:figures": "node publisher/engine/check-figures.js"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

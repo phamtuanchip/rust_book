@@ -1,3 +1,4 @@
+# Sinh boi my_books/publisher (node publisher/cli.js <sach> sync). Sua o my_books roi sync lai.
 name: Release PDF
 # Moi lan day tag vX.Y.Z: sinh lai PDF tu manuscript va gan vao GitHub Release.
 on:
@@ -24,12 +25,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-dejavu-core
       - run: npm ci
       - name: Build PDF
-        run: BOOK_VERSION="$TAG" CHROME_PATH="$(which google-chrome || which chromium)" node tools/build.js all
+        run: BOOK_VERSION="$TAG" CHROME_PATH="$(which google-chrome || which chromium)" node publisher/engine/build.js all
       - name: Tao/cap nhat GitHub Release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          PDF="formats/$(node publisher/engine/build.js pdfname)"
+          TITLE="$(node -p "require('fs').readFileSync('metadata.yaml','utf8').match(/^title:\s*\"?([^\"\n]+)/m)[1]")"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" formats/lap-trinh-rust.pdf --clobber
+            gh release upload "$TAG" "$PDF" --clobber
           else
-            gh release create "$TAG" formats/lap-trinh-rust.pdf --title "Lập trình Rust $TAG" --generate-notes
+            gh release create "$TAG" "$PDF" --title "$TITLE $TAG" --generate-notes
           fi

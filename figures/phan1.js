@@ -1,4 +1,4 @@
-// Hình của trang chủ và Phần 1 (chương 1–6). Cách vẽ: xem tools/svg.js.
+// Hình của trang chủ và Phần 1 (chương 1–6). Cách vẽ: xem publisher/engine/svg.js.
 'use strict';
 const F = {};
 const mid = (o = {}) => ({ anchor: 'middle', size: 12.5, ...o });

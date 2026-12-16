@@ -1,5 +1,7 @@
-// Build sach tu manuscript/**.md -> dist/ (HTML, GitHub Pages) va formats/lap-trinh-rust.pdf (Chrome headless).
-// Dung:  node tools/build.js html | pdf | check | all
+// my_books/publisher — dựng một quyển sách từ manuscript/**.md ra dist/ (HTML, GitHub Pages) và formats/<pdf> (Chrome headless).
+// Mọi thông tin riêng của từng quyển (tên, repo, tên file PDF, tên các phần, màu...) nằm trong metadata.yaml của quyển đó.
+// Dùng:  BOOK_DIR=<thư mục sách> node engine/build.js check | html | pdf | all | info
+//        (trong repo sách, bản sao ở publisher/engine/ tự lấy thư mục sách là hai cấp trên.)
 'use strict';
 
 const fs = require('fs');
@@ -9,17 +11,28 @@ const MarkdownIt = require('markdown-it');
 const hljs = require('highlight.js');
 const { Drawing, rosette } = require('./svg');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.resolve(process.env.BOOK_DIR || path.join(__dirname, '..', '..'));
+const TEMPLATES = path.join(__dirname, '..', 'templates');
 const SRC = path.join(ROOT, 'manuscript');
 const DIST = path.join(ROOT, 'dist');
 const FORMATS = path.join(ROOT, 'formats');
-const REPO = 'https://github.com/phamtuanchip/rust_book';
-
 const meta = readMeta(path.join(ROOT, 'metadata.yaml'));
+const REPO = meta.repo || 'https://github.com/phamtuanchip/' + path.basename(ROOT);
+const PDF_NAME = meta.pdf || path.basename(ROOT) + '.pdf';
+const STORE = meta.store || path.basename(ROOT).replace(/[^a-z0-9]/gi, '').slice(0, 6);
+const MARK = meta.mark || meta.title.normalize('NFD').replace(/\p{M}/gu, '').replace(/^.*?([A-Z]).*$/, '$1');
+const ACCENT = meta.accent || '#8c1526';
+// Đường dẫn của {{bin:chapter-NN/ten}}: Rust là code/chapter-NN/src/bin/ten.rs, C là code/chapter-NN/ten.c...
+const BIN = meta.bin || 'code/{ch}/src/bin/{name}.rs';
+// CSS riêng của quyển (màu chủ đạo...): <sách>/templates/book.extra.css, cộng thêm accent trong metadata.yaml.
+const EXTRA_CSS = (meta.accent ? `:root{--son:${meta.accent};--nhan:${meta.accent};${meta.accent_dark ? `--son-dam:${meta.accent_dark};` : ''}}\n:root[data-theme=dark]{--son:${meta.accent_dark || meta.accent};${meta.accent_light ? `--nhan:${meta.accent_light};` : ''}}\n` : '') +
+  (fs.existsSync(path.join(ROOT, 'templates', 'book.extra.css')) ? fs.readFileSync(path.join(ROOT, 'templates', 'book.extra.css'), 'utf8') : '');
 const BOOK_TITLE = `${meta.title} — ${meta.subtitle}`;
 
 const LANG_NAME = { rust: 'Rust', toml: 'TOML', bash: 'Dòng lệnh', sh: 'Dòng lệnh', powershell: 'PowerShell', text: '', c: 'C', cpp: 'C++', java: 'Java', go: 'Go', python: 'Python', wgsl: 'WGSL', js: 'JavaScript', javascript: 'JavaScript', cu: 'CUDA C++', html: 'HTML', json: 'JSON', yaml: 'YAML', asm: 'Hợp ngữ', markdown: 'Markdown' };
 const md = new MarkdownIt({ html: true, linkify: true });
+// Thông báo của trình biên dịch: kiểu Rust (error[E0382]: ...) hoặc kiểu GCC/Clang (file.c:3:5: error: ...).
+const COMPILER_MSG = /^(?:(error|warning)(\[E\d+\])?:|\S+:\d+:\d+: (?:fatal error|error|warning):)/m;
 function highlightCode(str, lang) {
   const l = ({ toml: 'ini', wgsl: 'rust', cu: 'cpp', sh: 'bash', asm: 'x86asm' })[lang] || lang;
   return l && l !== 'text' && hljs.getLanguage(l) ? hljs.highlight(str, { language: l }).value : md.utils.escapeHtml(str);
@@ -28,7 +41,7 @@ function highlightCode(str, lang) {
 md.renderer.rules.fence = (tokens, i) => {
   const info = tokens[i].info.trim().split(/\s+/), lang = info[0] || 'text';
   const file = (info.find((x) => x.startsWith('file=')) || '').slice(5), str = tokens[i].content.replace(/\n$/, '');
-  const compiler = lang === 'text' && /^(error|warning)(\[E\d+\])?:/m.test(str);
+  const compiler = lang === 'text' && COMPILER_MSG.test(str);
   const out = info.includes('out');
   let label = '', cls = 'code';
   if (file) label = `<a href="${REPO}/blob/main/${file}">${file}</a>`;
@@ -36,7 +49,7 @@ md.renderer.rules.fence = (tokens, i) => {
   else if (compiler) { label = 'Trình biên dịch trả lời'; cls += ' code-err'; }
   else label = LANG_NAME[lang] ?? lang;
   let body = highlightCode(str, lang);
-  if (compiler) body = body.replace(/^((?:error|warning)(?:\[E\d+\])?:.*)$/gm, '<b class="e1">$1</b>').replace(/^(\s*\|?.*?)([\^]+|-{3,})(.*)$/gm, '$1<b class="e2">$2</b>$3').replace(/^(\s*= ?)?(help|note):/gm, '$1<b class="e3">$2</b>:');
+  if (compiler) body = body.replace(/^((?:\S+:\d+:\d+: )?(?:fatal error|error|warning)(?:\[E\d+\])?:.*)$/gm, '<b class="e1">$1</b>').replace(/^(\s*\|?.*?)([\^]+|-{3,})(.*)$/gm, '$1<b class="e2">$2</b>$3').replace(/^(\s*= ?)?(help|note):/gm, '$1<b class="e3">$2</b>:');
   const lines = str.split('\n').length;
   return `<figure class="${cls}${lines > 46 ? ' code-long' : ''}" data-lines="${lines}"><figcaption>${label ? `<span>${label}</span>` : '<span></span>'}</figcaption><pre tabindex="0"><code>${body}</code></pre></figure>\n`;
 };
@@ -56,7 +69,7 @@ md.renderer.rules.table_close = () => '</table></div>\n';
 function readMeta(file) {
   const out = {};
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^(\w+):\s*(.+)$/);
+    const m = line.match(/^([\w-]+):\s*(.+)$/);
     if (m) out[m[1]] = m[2].replace(/^"|"$/g, '');
   }
   return out;
@@ -102,25 +115,19 @@ function loadChapters() {
     });
 }
 
-const PART_NAMES = {
-  '00-front-matter': 'Mở đầu',
-  'part1-nen-tang': 'Phần 1 — Nền tảng',
-  'part2-trung-cap': 'Phần 2 — Trung cấp',
-  'part3-nang-cao': 'Phần 3 — Nâng cao',
-  'part4-du-an-thuc-te': 'Phần 4 — Dự án thực tế: chuyển sang Rust',
-  'part5-gpu': 'Phần 5 — Rust và GPU',
-  'part6-phu-luc': 'Phần 6 — Phụ lục',
-};
+// Tên phần lấy từ metadata.yaml:  part_<tên thư mục>: "Phần 1 — Nền tảng"
+const PART_NAMES = { '00-front-matter': 'Mở đầu' };
+for (const [k, v] of Object.entries(meta)) if (k.startsWith('part_')) PART_NAMES[k.slice(5)] = v;
 const VERSION = process.env.BOOK_VERSION || meta.version || 'dev';
-const PDF_URL = `${REPO}/releases/latest/download/lap-trinh-rust.pdf`;
+const PDF_URL = `${REPO}/releases/latest/download/${PDF_NAME}`;
 
 // Chen ma nguon that tu code/ vao sach:
 //   {{bin:chapter-04/ownership}}  -> code/chapter-04/src/bin/ownership.rs
 //   {{code:chapter-29/src/shader.wgsl}} -> file bat ky trong code/
-//   {{out:chapter-04/ownership}}  -> code/chapter-04/out/ownership.txt (output that, sinh boi tools/verify.js)
-const EXT_LANG = { rs: 'rust', toml: 'toml', wgsl: 'wgsl', c: 'c', h: 'c', cu: 'cpp', sh: 'bash', md: 'markdown' };
+//   {{out:chapter-04/ownership}}  -> code/chapter-04/out/ownership.txt (output that, sinh boi engine/verify-<lang>.js)
+const EXT_LANG = { rs: 'rust', toml: 'toml', wgsl: 'wgsl', c: 'c', h: 'c', cpp: 'cpp', hpp: 'cpp', cu: 'cpp', sh: 'bash', md: 'markdown', mk: 'makefile', py: 'python', java: 'java', go: 'go', js: 'js', ts: 'typescript', cs: 'csharp', kt: 'kotlin', json: 'json', yaml: 'yaml', yml: 'yaml', txt: 'text' };
 function codePath(kind, p) {
-  if (kind === 'bin') { const [ch, name] = p.split('/'); return path.join(ROOT, 'code', ch, 'src', 'bin', name + '.rs'); }
+  if (kind === 'bin') { const [ch, name] = p.split('/'); return path.join(ROOT, BIN.replace('{ch}', ch).replace('{name}', name)); }
   if (kind === 'out') { const [ch, name] = p.split('/'); return path.join(ROOT, 'code', ch, 'out', name + '.txt'); }
   return path.join(ROOT, 'code', p);
 }
@@ -129,7 +136,7 @@ function inlineCode(src) {
     .replace(/\{\{(code|bin):([^}]+)\}\}/g, (_, kind, p) => {
       const f = codePath(kind, p);
       if (!fs.existsSync(f)) throw new Error(`Thieu file code: ${path.relative(ROOT, f)}`);
-      const lang = EXT_LANG[path.extname(f).slice(1)] || 'text';
+      const lang = /(^|\/)Makefile$/.test(f) ? 'makefile' : EXT_LANG[path.extname(f).slice(1)] || 'text';
       const rel = path.relative(ROOT, f).replace(/\\/g, '/');
       const ticks = /^\s*```/m.test(fs.readFileSync(f, 'utf8')) ? '````' : '```';
       return ticks + lang + ' file=' + rel + '\n' + fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace(/\s+$/, '') + '\n' + ticks;
@@ -249,8 +256,8 @@ const inlineTitle = (t) => md.renderInline(t);
 function shell({ title, desc, cls, chapters, href, main }) {
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${strip(title)}</title><meta name="description" content="${md.utils.escapeHtml(strip(desc || meta.description))}"><meta name="theme-color" content="#8c1526"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%238c1526'/><path d='M6 0v32' stroke='%236d0f1d' stroke-width='4'/><text x='18' y='23' font-family='sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23f3d68b'>R</text></svg>">
-<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css"><script>(function(r){var t,z;try{t=localStorage.getItem('rb-theme');z=localStorage.getItem('rb-size')}catch(e){}r.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');if(z)r.style.setProperty('--zoom',z)})(document.documentElement)</script><script src="reader.js" defer></script></head>
+<title>${strip(title)}</title><meta name="description" content="${md.utils.escapeHtml(strip(desc || meta.description))}"><meta name="theme-color" content="${ACCENT}"><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='${ACCENT.replace('#', '%23')}'/><path d='M6 0v32' stroke='${(meta.accent_dark || '#6d0f1d').replace('#', '%23')}' stroke-width='4'/><text x='18' y='23' font-family='sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%23f3d68b'>${MARK}</text></svg>">
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">${EXTRA_CSS ? '<link rel="stylesheet" href="book.css">' : ''}<script>(function(r){var t,z;r.dataset.store='${STORE}';try{t=localStorage.getItem('${STORE}-theme');z=localStorage.getItem('${STORE}-size')}catch(e){}r.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');if(z)r.style.setProperty('--zoom',z)})(document.documentElement)</script><script src="reader.js" defer></script></head>
 <body class="${cls}"><a class="skip-link" href="#noi-dung">Đến nội dung</a>
 <header class="bar"><button class="bar-btn" type="button" data-act="menu" aria-controls="muc-luc" aria-expanded="false">Mục lục</button><a class="bar-title" href="index.html">${meta.title}</a><span class="bar-space"></span><button class="bar-btn" type="button" data-act="search">Tìm kiếm</button><button class="bar-btn" type="button" data-act="type" aria-expanded="false" aria-controls="tuy-chon">Cỡ chữ và màu</button><div class="type-panel" id="tuy-chon" hidden><div class="seg" role="group" aria-label="Cỡ chữ"><button type="button" data-zoom="-1">Nhỏ hơn</button><button type="button" data-zoom="1">Lớn hơn</button></div><div class="seg" role="group" aria-label="Màu nền"><button type="button" data-theme-set="light">Sáng</button><button type="button" data-theme-set="sepia">Giấy</button><button type="button" data-theme-set="dark">Tối</button></div></div><div class="progress" aria-hidden="true"><i></i></div></header>
 <div class="layout">${sidebar(chapters, href)}<main id="noi-dung" tabindex="-1">${main}</main></div>
@@ -269,8 +276,9 @@ function buildHtml() {
   const chapters = loadChapters();
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(path.join(DIST, 'fonts'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'templates', 'book.css'), path.join(DIST, 'style.css'));
-  fs.copyFileSync(path.join(ROOT, 'templates', 'reader.js'), path.join(DIST, 'reader.js'));
+  fs.copyFileSync(path.join(TEMPLATES, 'book.css'), path.join(DIST, 'style.css'));
+  fs.copyFileSync(path.join(TEMPLATES, 'reader.js'), path.join(DIST, 'reader.js'));
+  if (EXTRA_CSS) fs.writeFileSync(path.join(DIST, 'book.css'), EXTRA_CSS);
   const { css, files } = fontCss('fonts/');
   fs.writeFileSync(path.join(DIST, 'fonts.css'), css);
   for (const f of files) fs.copyFileSync(f, path.join(DIST, 'fonts', path.basename(f)));
@@ -315,19 +323,20 @@ function home(chapters) {
     toc += `<li><a href="${c.href}"><span class="n">${c.num || ''}</span><span class="t">${inlineTitle(c.title)}${c.fm.summary ? `<small>${inlineTitle(c.fm.summary)}</small>` : ''}</span><span class="m">${c.mins} phút</span></a></li>`;
   }
   toc += '</ol></section>';
-  return `<section class="hero">${cover()}<div class="hero-text"><h1>${meta.title}</h1><p class="lead">${meta.description}</p><p class="hero-act"><a class="btn" data-continue href="${first.href}">Bắt đầu đọc</a><a class="btn btn-line" href="${PDF_URL}">Tải bản PDF</a></p><p class="hero-note">${chapters.filter((c) => c.num).length} chương, khoảng ${Math.round(total / 60)} giờ đọc. Phiên bản ${VERSION}, viết cho Rust 1.100 và edition 2024.</p></div></section>${FIGURES['ban-do-sach'] ? `<div class="home-fig">${figureHtml('ban-do-sach', '')}</div>` : ''}<div class="home-toc">${toc}</div>`;
+  return `<section class="hero">${cover()}<div class="hero-text"><h1>${meta.title}</h1><p class="lead">${meta.description}</p><p class="hero-act"><a class="btn" data-continue href="${first.href}">Bắt đầu đọc</a><a class="btn btn-line" href="${PDF_URL}">Tải bản PDF</a></p><p class="hero-note">${chapters.filter((c) => c.num).length} chương, khoảng ${Math.round(total / 60)} giờ đọc. Phiên bản ${VERSION}${meta.note ? `, ${meta.note}` : ''}.</p></div></section>${FIGURES['ban-do-sach'] ? `<div class="home-fig">${figureHtml('ban-do-sach', '')}</div>` : ''}<div class="home-toc">${toc}</div>`;
 }
 
 // Font đi kèm sách (OFL): Literata cho thân bài, Be Vietnam Pro cho tiêu đề, JetBrains Mono cho code.
 function fontCss(base) {
-  const nm = path.join(ROOT, 'node_modules'), files = [];
+  const files = [];
+  const pkgDir = (pkg) => path.dirname(require.resolve(pkg + '/package.json', { paths: [__dirname, ROOT] }));
   const src = [['@fontsource-variable/literata', ['index.css', 'wght-italic.css']], ['@fontsource/be-vietnam-pro', ['500.css', '600.css', '700.css']], ['@fontsource-variable/jetbrains-mono', ['index.css']]];
   let css = '';
   for (const [pkg, sheets] of src) for (const sh of sheets) {
-    for (const face of fs.readFileSync(path.join(nm, pkg, sh), 'utf8').match(/\/\*[^*]*\*\/\s*@font-face \{[\s\S]*?\}/g)) {
+    for (const face of fs.readFileSync(path.join(pkgDir(pkg), sh), 'utf8').match(/\/\*[^*]*\*\/\s*@font-face \{[\s\S]*?\}/g)) {
       const file = face.match(/url\(\.\/files\/([^)]+\.woff2)\)/)[1];
       if (!/-(latin|latin-ext|vietnamese)-/.test(file)) continue;
-      const full = path.join(nm, pkg, 'files', file);
+      const full = path.join(pkgDir(pkg), 'files', file);
       if (!files.includes(full)) files.push(full);
       const url = base || 'file:///' + path.dirname(full).replace(/\\/g, '/') + '/';
       css += face.replace(/\/\*[^*]*\*\/\s*/, '').replace(/src:[\s\S]*?;/, `src: url(${url}${file}) format('woff2');`) + '\n';
@@ -357,8 +366,8 @@ function scopeIds(html, slug) {
 
 function buildPdf() {
   const chapters = loadChapters();
-  const css = fontCss('').css + fs.readFileSync(path.join(ROOT, 'templates', 'book.css'), 'utf8') +
-    '\n' + fs.readFileSync(path.join(ROOT, 'templates', 'print.css'), 'utf8');
+  const css = fontCss('').css + fs.readFileSync(path.join(TEMPLATES, 'book.css'), 'utf8') + '\n' + EXTRA_CSS +
+    '\n' + fs.readFileSync(path.join(TEMPLATES, 'print.css'), 'utf8');
   let toc = '<nav class="toc"><h1>Mục lục</h1>';
   let body = '';
   let lastPart = null;
@@ -376,7 +385,7 @@ function buildPdf() {
   fs.mkdirSync(path.join(FORMATS, '_tmp'), { recursive: true });
   const htmlFile = path.join(FORMATS, '_tmp', 'book-print.html');
   fs.writeFileSync(htmlFile, html, 'utf8');
-  const pdf = path.join(FORMATS, 'lap-trinh-rust.pdf');
+  const pdf = path.join(FORMATS, PDF_NAME);
   execFileSync(findChrome(), [
     '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--generate-pdf-document-outline',
     `--print-to-pdf=${pdf}`, '--virtual-time-budget=20000', '--allow-file-access-from-files',
@@ -409,7 +418,9 @@ function check() {
 }
 
 const cmd = process.argv[2] || 'all';
+if (cmd === 'info') { console.log(JSON.stringify({ root: ROOT, title: meta.title, version: VERSION, repo: REPO, pdf: PDF_NAME, lang: meta.lang || 'rust' })); process.exit(0); }
+if (cmd === 'pdfname') { console.log(PDF_NAME); process.exit(0); }
 if (cmd === 'check' || cmd === 'all') check();
 if (cmd === 'html' || cmd === 'all') buildHtml();
 if (cmd === 'pdf' || cmd === 'all') buildPdf();
-if (!['check', 'html', 'pdf', 'all'].includes(cmd)) { console.error('Dung: node tools/build.js html|pdf|check|all'); process.exit(1); }
+if (!['check', 'html', 'pdf', 'all'].includes(cmd)) { console.error('Dung: node engine/build.js html|pdf|check|all|info|pdfname'); process.exit(1); }

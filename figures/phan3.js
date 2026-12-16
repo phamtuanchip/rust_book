@@ -1,4 +1,4 @@
-// Hình của Phần 3 (chương 14–22). Cách vẽ: xem tools/svg.js.
+// Hình của Phần 3 (chương 14–22). Cách vẽ: xem publisher/engine/svg.js.
 'use strict';
 const F = {};
 const mid = (o = {}) => ({ anchor: 'middle', size: 12.5, ...o });
