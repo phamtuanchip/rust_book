@@ -1,48 +1,28 @@
-# Sinh boi my_books/publisher (node publisher/cli.js <sach> sync). Sua o my_books roi sync lai.
-name: Deploy Pages
+# Rust Book override: do not replace with the shared publisher Pages template.
+name: Preview HTML
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
-  deploy:
+  preview:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.d.outputs.page_url }}
+    env:
+      BOOK_VERSION: preview-${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - run: npm ci
       - run: npm run check && npm run build:html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
-          path: dist
-          name: github-pages-${{ github.run_attempt }}
-      - name: Wait for Pages artifact metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
-        shell: bash
-        run: |
-          for attempt in {1..12}; do
-            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME" --jq '.total_count' || true)"
-            if [ "$count" = 1 ]; then exit 0; fi
-            sleep 5
-          done
-          echo "::error::Pages artifact was not uniquely visible after upload"
-          exit 1
-      - id: d
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+          name: rust-book-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
