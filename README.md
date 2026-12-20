@@ -14,7 +14,7 @@ Sách viết theo lối kể chuyện: một nhóm kỹ sư (hư cấu) ở mộ
 
 | Phần | Chương |
 |------|--------|
-| 1. Nền tảng | 1 Vì sao Rust · 2 Cài đặt & Cargo · 3 Biến, kiểu, hàm · 4 Ownership · 5 Borrowing & slice · 6 Struct, enum, pattern |
+| 1. Nền tảng | 1 Rust là gì, từ khóa, hàm, biến · 2 Cài đặt & Cargo · 3 Biến, kiểu, hàm · 4 Ownership · 5 Borrowing & slice · 6 Struct, enum, pattern |
 | 2. Trung cấp | 7 Xử lý lỗi & kiểu never `!` · 8 Collections · 9 Generic & trait · 10 Lifetime · 11 Closure & iterator · 12 Module, crate, workspace · 13 Kiểm thử |
 | 3. Nâng cao | 14 Smart pointer · 15 Đồng thời · 16 Async/Tokio · 17 Trait nâng cao · 18 Macro · 19 Unsafe & `Allocator` · 20 FFI · 21 Hiệu năng & SIMD · 22 `no_std`, nhúng, WebAssembly |
 | 4. Dự án thực tế | 23 Vì sao chuyển sang Rust · 24 Dịch vụ mạng không GC (Discord, Cloudflare Pingora, Figma, npm, Dropbox) · 25 Hệ điều hành & hạ tầng (Linux, Windows, Android, Firecracker, fish) · 26 Công cụ dev (Ruff, uv, SWC, Turbopack, Biome) · 27 Song song trên CPU (Rayon) |
@@ -23,11 +23,11 @@ Sách viết theo lối kể chuyện: một nhóm kỹ sư (hư cấu) ở mộ
 
 Mỗi chương: **Mục tiêu → Câu chuyện → Kiến thức → Ví dụ chạy được → Góc chuyên sâu → Lỗi thường gặp → Bài tập → Lời giải tham khảo → Tóm tắt**.
 
-Sách có **127 hình minh họa** (sơ đồ kiến trúc, lưu đồ, sơ đồ bộ nhớ, hình bấm xem từng bước), vẽ bằng code nên đổi màu theo nền sáng, giấy, tối và in được vào PDF. Bản online có tìm kiếm không cần gõ dấu, nhớ chỗ đang đọc, chỉnh cỡ chữ và lật chương bằng phím mũi tên.
+Sách có **128 hình minh họa** (sơ đồ kiến trúc, lưu đồ, sơ đồ bộ nhớ, hình bấm xem từng bước), vẽ bằng code nên đổi màu theo nền sáng, giấy, tối và in được vào PDF. Bản online có tìm kiếm không cần gõ dấu, nhớ chỗ đang đọc, chỉnh cỡ chữ và lật chương bằng phím mũi tên.
 
 ## Code mẫu
 
-`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **73 ví dụ** (trong đó 27 chương trình là lời giải bài tập), tất cả:
+`code/` là một Cargo workspace: mỗi chương một package `code/chapter-NN`, mỗi ví dụ là một binary trong `src/bin/`. **76 ví dụ** (trong đó 27 chương trình là lời giải bài tập), tất cả:
 - biên dịch sạch với `-D warnings` và `cargo clippy -- -D warnings`;
 - được chèn nguyên văn vào sách (không dán tay);
 - có **output thật** trong `code/chapter-NN/out/*.txt` (ghi trên máy tác giả: Windows 11, 8 luồng CPU, GPU Intel Iris Xe).
@@ -97,7 +97,7 @@ Repo có agent Claude Code `tac-gia-sach-lap-trinh` (`.claude/agents/`) và skil
 
 - [x] 32 chương + lời tựa + 6 trang mở đầu phần, viết theo lối kể chuyện; HTML + PDF.
 - [x] Mọi chương có hình minh họa và lời giải tham khảo cho bài tập.
-- [x] 73/73 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 7 test (unit, integration, doc) đạt.
+- [x] 76/76 ví dụ biên dịch sạch, clippy sạch, chạy thật và lưu output; 9 test (unit, integration, doc) đạt.
 - [x] Ví dụ GPU (wgpu) chạy thật trên Intel Iris Xe; kết quả GPU khớp CPU.
 - [ ] Rà soát lại các mốc thời gian và số liệu case study ở Phần 4–5 với nguồn gốc trước mỗi lần phát hành lớn.
 - [ ] EPUB (pandoc) cho bản ebook.

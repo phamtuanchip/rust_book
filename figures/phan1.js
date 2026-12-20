@@ -18,7 +18,7 @@ F['ban-do-sach'] = {
 };
 
 F['ch01-can-bang'] = {
-  cap: 'Mỗi ngôn ngữ chọn một điểm cân bằng giữa kiểm soát máy và được bảo vệ. Vị trí chỉ mang tính định tính, theo bảng so sánh ở mục 5.',
+  cap: 'Mỗi ngôn ngữ chọn một điểm cân bằng giữa kiểm soát máy và được bảo vệ. Vị trí chỉ mang tính định tính, theo bảng so sánh ở mục 6.',
   draw(d) {
     d.size(760, 372);
     d.arrow([64, 330], [736, 330]); d.arrow([64, 330], [64, 18]);
@@ -94,6 +94,27 @@ F['ch01-ranh-gioi'] = {
     d.group(12, 10, 360, 206, 'Rust an toàn loại bỏ', 'luc'); d.group(388, 10, 360, 206, 'Vẫn có thể xảy ra', 'vang');
     ['Đọc, ghi ngoài vùng nhớ', 'Dùng sau khi giải phóng', 'Giải phóng hai lần', 'Data race giữa các luồng'].forEach((t, i) => d.box(30, 42 + i * 41, 324, 34, t, 'luc', { size: 13, plain: true }));
     ['Panic: dừng có kiểm soát', 'Rò rỉ bộ nhớ', 'Deadlock', 'Lỗi logic nghiệp vụ'].forEach((t, i) => d.box(406, 42 + i * 41, 324, 34, t, 'giay', { size: 13, plain: true }));
+  },
+};
+
+F['ch01-pham-vi'] = {
+  cap: 'Ai thấy ai trong `bien_va_pham_vi.rs`. Mục cấp module ai cũng đọc được; biến cục bộ của `main` chỉ closure bắt được, hàm lồng thì không (lỗi E0434).',
+  draw(d) {
+    d.size(760, 330);
+    d.group(10, 10, 740, 310, 'Module (file nguồn)', 'muc');
+    d.box(36, 44, 220, 40, 'static TEN_DICH_VU', 'muc', { mono: true, size: 13 });
+    const c = d.box(470, 44, 220, 40, 'const PHI_TOI_THIEU', 'muc', { mono: true, size: 13 });
+    d.group(30, 102, 700, 204, 'fn main — biến cục bộ', 'son');
+    d.box(48, 136, 120, 38, 'x = 10', 'son', { mono: true, size: 13 });
+    const h = d.box(48, 256, 120, 38, 'he_so = 3', 'son', { mono: true, size: 13 });
+    d.group(196, 130, 210, 98, 'khối { } lồng', 'vang');
+    d.box(212, 158, 84, 36, 'y = 5', 'vang', { mono: true, size: 12.5 }); d.box(306, 158, 90, 36, 'x = 15', 'vang', { mono: true, size: 12.5 });
+    d.text(301, 216, 'che x ngoài, hết ở }', { size: 11.5, muted: true, anchor: 'middle' });
+    const f = d.box(470, 136, 220, 44, ['fn tinh_phi (hàm lồng)', 'thấy tham số + mục module'], 'giay', { size: 12.5, sub: 11 });
+    const k = d.box(470, 256, 220, 38, ['closure nhan_he_so', 'bắt biến cục bộ he_so'], 'luc', { size: 12.5, sub: 11 });
+    d.arrow(f, c, { from: 't', to: 'b', kind: 'luc', straight: true });
+    d.arrow(f, h, { from: 'l', to: 't', kind: 'do', dash: true, via: [[440, 158], [440, 242], [108, 242]], label: 'E0434: không bắt được', lx: 300, ly: 242 });
+    d.arrow(k, h, { from: 'l', to: 'r', kind: 'luc', straight: true, label: 'bắt', lx: 320, ly: 275 });
   },
 };
 
