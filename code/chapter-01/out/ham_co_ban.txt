@@ -1,0 +1,9 @@
+Xin chao, Minh!
+cong(2, 3) = 5
+so tien         0 -> phi      0, tong         0
+so tien     50000 -> phi   1000, tong     51000
+so tien   2000000 -> phi  20000, tong   2020000
+binh_phuong = 49
+Xin chao, Lan!
+1 + 2 = 3
+khong co doi so nao

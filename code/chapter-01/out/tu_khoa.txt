@@ -1,0 +1,14 @@
+strict, khong ke `_` (38):
+  as async await break const continue crate dyn else enum
+  extern false fn for if impl in let loop match
+  mod move mut pub ref return self Self static struct
+  super trait true type unsafe use where while
+reserved (14):
+  abstract become box do final gen macro override priv try
+  typeof unsized virtual yield
+weak (5):
+  'static macro_rules raw safe union
+cam lam ten (strict + `_` + reserved): 38 + 1 + 14 = 53
+union + safe + raw = 6
+r#match + r#gen = 30
+chi la mot bien; [1, 2, 3]; ten ham cung khong phai tu khoa

@@ -31,6 +31,8 @@ Minh kể câu chuyện này trong buổi chia sẻ nội bộ đầu tiên về
 
 ### 1. Biến: bất biến là mặc định
 
+Chương 1 (mục 10 và 11) đã giới thiệu `let`, `mut`, phạm vi khối, shadowing, `const`/`static` và cách viết hàm, kèm các lỗi biên dịch thường gặp. Mục này và mục 4 nhắc lại ngắn để làm nền cho phần kiểu dữ liệu.
+
 ```rust
 let x = 5;          // bất biến
 let mut y = 5;      // khả biến

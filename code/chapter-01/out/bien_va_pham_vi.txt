@@ -1,0 +1,7 @@
+[cong-thanh-toan] phi toi thieu = 1000
+so_giao_dich = 3, tong = 350
+trong khoi: x = 15, y = 5
+ngoai khoi: x = 10
+dau_vao (u32) = 43
+tinh_phi(50_000) = 1000
+nhan_he_so(21) = 63

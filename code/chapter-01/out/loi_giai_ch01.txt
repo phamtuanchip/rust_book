@@ -1,1 +1,5 @@
-tong cac so chan tu 1 den 100 = 2550
+bai 1: tong cac so chan tu 1 den 100 = 2550
+bai 2: 3 x 4 -> dien tich 12, chu vi 14
+bai 3: cong(2, 3) = 5
+bai 4: 20 | 2 | 2 7
+bai 5: nhan(21, 3) = 63 = closure(21)
