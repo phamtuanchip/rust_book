@@ -1,38 +1,97 @@
-# Sinh boi my_books/publisher (node publisher/cli.js <sach> sync). Sua o my_books roi sync lai.
-name: Release PDF
-# Moi lan day tag vX.Y.Z: sinh lai PDF tu manuscript va gan vao GitHub Release.
+# Rust Book override: do not replace with the shared publisher release template.
+name: Release HTML and PDF
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag da ton tai can sinh lai PDF (vd. v0.1.0)'
+        description: 'Latest existing stable tag to rebuild (vX.Y.Z)'
         required: true
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: rust-book-publish
+  cancel-in-progress: false
 jobs:
-  pdf:
+  build:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      BOOK_VERSION: ${{ inputs.tag || github.ref_name }}
+      BOOK_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ github.event.inputs.tag || github.ref }}' }
+        with:
+          fetch-depth: 0
+      - name: Validate release tag and check out exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BOOK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ref="refs/tags/$BOOK_VERSION"
+          commit="$(git rev-parse --verify "$ref^{commit}")"
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          latest="$(git tag --sort=-version:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found=1 }')"
+          [[ "$BOOK_VERSION" == "$latest" ]]
+          git checkout --detach "$commit"
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Font co dau tieng Viet
+        with:
+          node-version: 22
+      - name: Install Vietnamese fonts
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-dejavu-core
       - run: npm ci
-      - name: Build PDF
-        run: BOOK_VERSION="$TAG" CHROME_PATH="$(which google-chrome || which chromium)" node publisher/engine/build.js all
-      - name: Tao/cap nhat GitHub Release
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Build and verify both formats
+        shell: bash
         run: |
-          PDF="formats/$(node publisher/engine/build.js pdfname)"
-          TITLE="$(node -p "require('fs').readFileSync('metadata.yaml','utf8').match(/^title:\s*\"?([^\"\n]+)/m)[1]")"
+          set -euo pipefail
+          npm run check
+          CHROME_PATH="$(command -v google-chrome || command -v chromium)" npm run build
+          pdf="$(node publisher/engine/build.js pdfname)"
+          test -s "formats/$pdf"
+          grep -Fq "Phiên bản $BOOK_VERSION" dist/index.html
+          grep -Fq "/releases/download/$BOOK_VERSION/$pdf" dist/index.html
+          mkdir release-pdf
+          cp "formats/$pdf" release-pdf/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-book-pdf
+          path: release-pdf/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  publish-pdf:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-book-pdf
+          path: release-pdf
+      - name: Publish tagged PDF
+        shell: bash
+        run: |
+          set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$PDF" --clobber
+            gh release upload "$TAG" release-pdf/*.pdf --clobber
           else
-            gh release create "$TAG" "$PDF" --title "$TITLE $TAG" --generate-notes
+            gh release create "$TAG" release-pdf/*.pdf --verify-tag --title "Lập trình Rust $TAG" --generate-notes
           fi
+  publish-html:
+    needs: publish-pdf
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

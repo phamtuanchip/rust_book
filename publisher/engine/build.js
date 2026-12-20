@@ -119,7 +119,10 @@ function loadChapters() {
 const PART_NAMES = { '00-front-matter': 'Mở đầu' };
 for (const [k, v] of Object.entries(meta)) if (k.startsWith('part_')) PART_NAMES[k.slice(5)] = v;
 const VERSION = process.env.BOOK_VERSION || meta.version || 'dev';
-const PDF_URL = `${REPO}/releases/latest/download/${PDF_NAME}`;
+const RELEASE_TAG = process.env.BOOK_RELEASE_TAG;
+const PDF_URL = RELEASE_TAG
+  ? `${REPO}/releases/download/${encodeURIComponent(RELEASE_TAG)}/${PDF_NAME}`
+  : `${REPO}/releases/latest/download/${PDF_NAME}`;
 
 // Chen ma nguon that tu code/ vao sach:
 //   {{bin:chapter-04/ownership}}  -> code/chapter-04/src/bin/ownership.rs
